@@ -39,3 +39,11 @@ mlruns/
 # OS
 .DS_Store
 Thumbs.db
+data/raw/
+data/processed/
+runs/
+*.pt
+*.pth
+*.index
+*.npz
+*.npy
