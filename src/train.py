@@ -1,74 +1,26 @@
+import argparse
 import json
 import time
 import yaml
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import Dataset, DataLoader
 from pathlib import Path
 
+from item_tower import build_item_tower
 from shopper_tower import ShopperTower
 from retrieval import FaissRetriever
 from evaluate import compute_recall_at_k
 
 
-class ShopperInteractionDataset(Dataset):
-    """Pairs each shopper's purchase history with one positive target item."""
-
-    def __init__(self, npz_path: Path, targets_path: Path):
-        data = np.load(npz_path, allow_pickle=True)
-        self.seq_matrix = data["seq_matrix"]
-        self.age_norm = data["age_norm"]
-        self.status_idx = data["status_idx"]
-
-        with open(targets_path, "r", encoding="utf-8") as f:
-            targets_dict = json.load(f)
-
-        self.samples = []
-        for u_idx_str, pos_items in targets_dict.items():
-            u_idx = int(u_idx_str)
-            for item_idx in pos_items:
-                self.samples.append((u_idx, int(item_idx)))
-
-    def __len__(self) -> int:
-        return len(self.samples)
-
-    def __getitem__(self, idx: int):
-        u_idx, pos_item = self.samples[idx]
-        return (
-            torch.tensor(self.seq_matrix[u_idx], dtype=torch.long),
-            torch.tensor(self.age_norm[u_idx], dtype=torch.float32),
-            torch.tensor(self.status_idx[u_idx], dtype=torch.long),
-            torch.tensor(pos_item, dtype=torch.long),
-        )
-
-
-class ItemEmbeddingTower(nn.Module):
-    """
-    Standalone learnable item embedding table (128-dim L2-normalized).
-    Acts as a drop-in interface until Davud's metadata-based ItemTower is plugged in.
-    """
-
-    def __init__(self, num_items: int, embed_dim: int = 128):
-        super().__init__()
-        self.emb = nn.Embedding(num_items + 1, embed_dim, padding_idx=0)
-        nn.init.normal_(self.emb.weight, mean=0.0, std=0.05)
-        with torch.no_grad():
-            self.emb.weight[0].zero_()
-
-    def forward(self, item_indices: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.emb(item_indices), p=2, dim=-1)
-
-
 def encode_all_shoppers(
     shopper_tower: ShopperTower,
-    item_tower: nn.Module,
+    item_tower: torch.nn.Module,
     seq_matrix: np.ndarray,
     age_norm: np.ndarray,
     status_idx: np.ndarray,
     device: torch.device,
-    batch_size: int = 1024,
+    batch_size: int = 2048,
 ) -> np.ndarray:
     shopper_tower.eval()
     item_tower.eval()
@@ -82,43 +34,46 @@ def encode_all_shoppers(
             age_b = torch.tensor(age_norm[start:end], dtype=torch.float32, device=device)
             stat_b = torch.tensor(status_idx[start:end], dtype=torch.long, device=device)
 
-            mask_b = seq_b != 0
             seq_emb_b = item_tower(seq_b)
-            s_emb = shopper_tower(seq_emb_b, mask_b, age_b, stat_b)
+            s_emb = shopper_tower(seq_emb_b, seq_b != 0, age_b, stat_b)
             all_embs.append(s_emb.cpu().numpy())
 
     return np.vstack(all_embs).astype(np.float32)
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Train Two-Tower retrieval and evaluate FAISS indexes.")
+    parser.add_argument("--split", choices=["rerank_train", "validation", "test"], default="test")
+    parser.add_argument("--tower", choices=["id", "metadata", "hybrid"], default=None)
+    args = parser.parse_args()
+
     with open("configs/shopper_config.yaml", "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    p_dir = Path(cfg["data"]["processed_dir"])
-    out_dir = Path("runs/artifacts")
+    split = args.split
+    tower_kind = args.tower or cfg["model"]["item_tower_kind"]
+    root_processed = Path(cfg["data"]["processed_dir"])
+    split_dir = root_processed / split
+    out_dir = Path("runs/retrieval") / split / tower_kind
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    with open(p_dir / "article_mapping.json", "r", encoding="utf-8") as f:
+    with open(root_processed / "article_mapping.json", "r", encoding="utf-8") as f:
         num_items = json.load(f)["num_items"]
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Using device: {device}")
-    if device.type == "cuda":
-        print(f"GPU: {torch.cuda.get_device_name(0)}")
+    print(f"Split: {split} | Item Tower: {tower_kind} | Device: {device}")
 
-    train_ds = ShopperInteractionDataset(p_dir / "train_data.npz", p_dir / "train_targets.json")
-    train_loader = DataLoader(
-        train_ds,
-        batch_size=cfg["training"]["batch_size"],
-        shuffle=True,
-        num_workers=2,
-        pin_memory=(device.type == "cuda"),
-        drop_last=True,
-    )
-    print(f"Loaded {len(train_ds):,} positive (shopper, item) training pairs.")
+    # Load training interactions
+    train_data = np.load(split_dir / "train_data.npz", allow_pickle=True)
+    history = torch.as_tensor(train_data["seq_matrix"], device=device)
+    age = torch.as_tensor(train_data["age_norm"], device=device)
+    status = torch.as_tensor(train_data["status_idx"], device=device)
+    pair_row = torch.as_tensor(train_data["target_row"], dtype=torch.long, device=device)
+    pair_item = torch.as_tensor(train_data["target_item"], dtype=torch.long, device=device)
+    print(f"Loaded {len(pair_row):,} training pairs.")
 
     embed_dim = cfg["model"]["embed_dim"]
-    item_tower = ItemEmbeddingTower(num_items=num_items, embed_dim=embed_dim).to(device)
+    item_tower = build_item_tower(tower_kind, root_processed, embed_dim=embed_dim).to(device)
     shopper_tower = ShopperTower(
         embed_dim=embed_dim,
         hidden_dim=cfg["model"]["hidden_dim"],
@@ -126,65 +81,73 @@ def main():
         pooling=cfg["model"]["pooling"],
     ).to(device)
 
+    # Popularity bias correction (logQ adjustment)
+    counts = torch.bincount(pair_item, minlength=num_items + 1).float()
+    log_share = (counts / counts.sum()).clamp(min=1e-12).log()
+
     optimizer = torch.optim.AdamW(
         list(shopper_tower.parameters()) + list(item_tower.parameters()),
         lr=cfg["training"]["lr"],
         weight_decay=1e-4,
     )
+    batch_size = cfg["training"]["batch_size"]
+    epochs = cfg["training"]["epochs"]
     temperature = cfg["training"]["temperature"]
 
-    # Training loop with in-batch negatives InfoNCE loss
-    for epoch in range(1, cfg["training"]["epochs"] + 1):
+    for epoch in range(1, epochs + 1):
         shopper_tower.train()
         item_tower.train()
         total_loss = 0.0
         t0 = time.perf_counter()
 
-        for seq_b, age_b, stat_b, pos_item_b in train_loader:
-            seq_b = seq_b.to(device, non_blocking=True)
-            age_b = age_b.to(device, non_blocking=True)
-            stat_b = stat_b.to(device, non_blocking=True)
-            pos_item_b = pos_item_b.to(device, non_blocking=True)
+        perm = torch.randperm(len(pair_row), device=device)
+        for batch in perm.split(batch_size):
+            row_b = pair_row[batch]
+            item_b = pair_item[batch]
+            seen_b = history[row_b].long()
 
             optimizer.zero_grad()
             with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
-                mask_b = seq_b != 0
-                seq_emb_b = item_tower(seq_b)
-                shopper_emb = shopper_tower(seq_emb_b, mask_b, age_b, stat_b)
-                pos_item_emb = item_tower(pos_item_b)
+                shopper_emb = shopper_tower(item_tower(seen_b), seen_b != 0, age[row_b], status[row_b])
+                pos_item_emb = item_tower(item_b)
 
-                logits = (shopper_emb @ pos_item_emb.T) / temperature
-                labels = torch.arange(logits.size(0), device=device)
-                loss = F.cross_entropy(logits, labels)
+                logits = (shopper_emb @ pos_item_emb.T) / temperature - log_share[item_b]
+
+                # Mask out false negatives in the batch (same shopper or same item)
+                false_neg = (item_b[:, None] == item_b) | (row_b[:, None] == row_b)
+                false_neg.fill_diagonal_(False)
+                logits = logits.masked_fill(false_neg, float("-inf"))
+
+                loss = F.cross_entropy(logits, torch.arange(len(batch), device=device))
 
             loss.backward()
             optimizer.step()
-            total_loss += loss.item()
+            total_loss += loss.item() * len(batch)
 
-        avg_loss = total_loss / len(train_loader)
-        elapsed = time.perf_counter() - t0
-        print(f"Epoch {epoch}/{cfg['training']['epochs']} | Loss: {avg_loss:.4f} | Time: {elapsed:.1f}s")
+        print(f"Epoch {epoch}/{epochs} | Loss: {total_loss / len(pair_row):.4f} | Time: {time.perf_counter() - t0:.1f}s")
 
-    # Save trained weights
+    # Save checkpoint
     torch.save(
         {
             "shopper_tower": shopper_tower.state_dict(),
             "item_tower": item_tower.state_dict(),
+            "split": split,
+            "tower_kind": tower_kind,
             "config": cfg,
         },
         out_dir / "two_tower_checkpoint.pt",
     )
-    print("Saved model checkpoint to runs/artifacts/two_tower_checkpoint.pt")
 
-    # Export all catalog item embeddings
+    # Export item embeddings in eval mode
+    item_tower.eval()
     with torch.no_grad():
         all_item_ids = torch.arange(num_items + 1, dtype=torch.long, device=device)
         item_embeddings = item_tower(all_item_ids).cpu().numpy().astype(np.float32)
     np.save(out_dir / "item_embeddings.npy", item_embeddings)
 
-    # Encode test shoppers and evaluate retrieval
-    test_data = np.load(p_dir / "test_data.npz", allow_pickle=True)
-    with open(p_dir / "test_targets.json", "r", encoding="utf-8") as f:
+    # Encode evaluation shoppers
+    test_data = np.load(split_dir / "test_data.npz", allow_pickle=True)
+    with open(split_dir / "test_targets.json", "r", encoding="utf-8") as f:
         test_targets = json.load(f)
 
     test_shopper_embs = encode_all_shoppers(
@@ -197,52 +160,101 @@ def main():
     )
 
     top_k = cfg["retrieval"]["top_k"]
+    seq_lengths = test_data["seq_lengths"]
+    warm_targets = {str(i): test_targets[str(i)] for i in range(len(seq_lengths)) if seq_lengths[i] > 0}
+    cold_targets = {str(i): test_targets[str(i)] for i in range(len(seq_lengths)) if seq_lengths[i] == 0}
 
-    # 1. Exact Search (IndexFlatIP)
-    exact_retriever = FaissRetriever(embed_dim=embed_dim, index_type="flat")
-    exact_retriever.build(item_embeddings)
-    exact_retriever.save(out_dir / "faiss_exact.index")
-    exact_scores, exact_indices, t_exact = exact_retriever.search(test_shopper_embs, top_k=top_k)
+    # Benchmark Exact (FlatIP) vs Approximate (IVF & HNSW)
+    exact_ret = FaissRetriever(embed_dim=embed_dim, index_type="flat")
+    exact_ret.build(item_embeddings)
+    exact_ret.save(out_dir / "faiss_exact.index")
+    exact_scores, exact_idx, t_exact = exact_ret.search(test_shopper_embs, top_k=top_k)
 
-    # 2. Approximate Search (IndexIVFFlat)
-    approx_retriever = FaissRetriever(
+    ivf_ret = FaissRetriever(
         embed_dim=embed_dim,
         index_type="ivf",
         nlist=cfg["retrieval"]["nlist"],
         nprobe=cfg["retrieval"]["nprobe"],
     )
-    approx_retriever.build(item_embeddings)
-    approx_retriever.save(out_dir / "faiss_ivf.index")
-    approx_scores, approx_indices, t_approx = approx_retriever.search(test_shopper_embs, top_k=top_k)
+    ivf_ret.build(item_embeddings)
+    _, ivf_idx, t_ivf = ivf_ret.search(test_shopper_embs, top_k=top_k)
 
-    # Save top-200 candidates for Teymur (Stage 2 Neural Reranker)
+    hnsw_ret = FaissRetriever(
+        embed_dim=embed_dim,
+        index_type="hnsw",
+        hnsw_m=cfg["retrieval"]["hnsw_m"],
+        hnsw_ef_search=cfg["retrieval"]["hnsw_ef_search"],
+    )
+    hnsw_ret.build(item_embeddings)
+    hnsw_ret.save(out_dir / "faiss_hnsw.index")
+    _, hnsw_idx, t_hnsw = hnsw_ret.search(test_shopper_embs, top_k=top_k)
+
+    # Also evaluate filtering out discontinued items (on_sale.npy)
+    on_sale = np.load(split_dir / "on_sale.npy")
+    on_sale_candidates = np.concatenate([[0], on_sale])
+    onsale_ret = FaissRetriever(embed_dim=embed_dim, index_type="flat")
+    onsale_ret.build(item_embeddings[on_sale_candidates])
+    onsale_scores, onsale_local_idx, _ = onsale_ret.search(test_shopper_embs, top_k=top_k)
+    onsale_idx = on_sale_candidates[onsale_local_idx]
+
+    # Save top-200 candidates for Stage 2 Reranker (Teymur)
     np.savez_compressed(
-        out_dir / "test_top200_candidates.npz",
+        out_dir / f"{split}_top200_candidates.npz",
         customer_ids=test_data["customer_ids"],
-        candidate_indices=exact_indices,
+        candidate_indices=exact_idx,
         retrieval_scores=exact_scores,
+        onsale_candidate_indices=onsale_idx,
+        onsale_retrieval_scores=onsale_scores,
     )
 
-    # Evaluation metrics
-    seq_lengths = test_data["seq_lengths"]
-    overall_res = compute_recall_at_k(exact_indices, test_targets, k=top_k)
-    warm_targets = {str(i): test_targets[str(i)] for i in range(len(seq_lengths)) if seq_lengths[i] > 0}
-    warm_res = compute_recall_at_k(exact_indices, warm_targets, k=top_k)
+    overall_res = compute_recall_at_k(exact_idx, test_targets, k=top_k)
+    warm_res = compute_recall_at_k(exact_idx, warm_targets, k=top_k)
+    cold_res = compute_recall_at_k(exact_idx, cold_targets, k=top_k)
+    onsale_res = compute_recall_at_k(onsale_idx, test_targets, k=top_k)
+    ivf_res = compute_recall_at_k(ivf_idx, test_targets, k=top_k)
+    hnsw_res = compute_recall_at_k(hnsw_idx, test_targets, k=top_k)
 
-    overlaps = [
-        len(set(exact_indices[i]) & set(approx_indices[i])) / float(top_k)
-        for i in range(len(test_shopper_embs))
-    ]
+    ivf_overlap = float(np.mean([len(set(exact_idx[i]) & set(ivf_idx[i])) / top_k for i in range(len(exact_idx))]))
+    hnsw_overlap = float(np.mean([len(set(exact_idx[i]) & set(hnsw_idx[i])) / top_k for i in range(len(exact_idx))]))
 
-    print("\n" + "=" * 65)
-    print(f"TWO-TOWER RETRIEVAL RESULTS (Top-{top_k})")
-    print("=" * 65)
-    print(f"Overall Recall@{top_k}:          {overall_res[f'recall@{top_k}']:.4f}")
-    print(f"Warm Shoppers Recall@{top_k}:    {warm_res[f'recall@{top_k}']:.4f} (Baseline: 0.1817)")
-    print(f"Exact Search Time ({len(test_shopper_embs):,} users): {t_exact:.3f} s")
-    print(f"IVF Search Time   ({len(test_shopper_embs):,} users): {t_approx:.3f} s")
-    print(f"Approx-vs-Exact Recall@{top_k}:  {np.mean(overlaps):.4f}")
-    print("=" * 65)
+    summary = {
+        "split": split,
+        "tower_kind": tower_kind,
+        "num_shoppers": len(test_shopper_embs),
+        "exact_flat_ip": {
+            "overall_recall@200": overall_res[f"recall@{top_k}"],
+            "warm_recall@200": warm_res[f"recall@{top_k}"],
+            "cold_recall@200": cold_res[f"recall@{top_k}"],
+            "onsale_only_recall@200": onsale_res[f"recall@{top_k}"],
+            "search_time_sec": round(t_exact, 4),
+        },
+        "approx_ivf": {
+            "overall_recall@200": ivf_res[f"recall@{top_k}"],
+            "approx_vs_exact_overlap": round(ivf_overlap, 4),
+            "search_time_sec": round(t_ivf, 4),
+        },
+        "approx_hnsw": {
+            "overall_recall@200": hnsw_res[f"recall@{top_k}"],
+            "approx_vs_exact_overlap": round(hnsw_overlap, 4),
+            "search_time_sec": round(t_hnsw, 4),
+        },
+    }
+
+    report_path = Path("report") / f"part2_retrieval_{split}_{tower_kind}.json"
+    report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+    print("\n" + "=" * 70)
+    print(f"PART 2 RETRIEVAL & FAISS BENCHMARK ({split} | {tower_kind} tower)")
+    print("=" * 70)
+    print(f"Exact FlatIP Overall Recall@200:      {summary['exact_flat_ip']['overall_recall@200']:.4f} (Baseline: 0.1805)")
+    print(f"Exact FlatIP Warm Shoppers (>0):      {summary['exact_flat_ip']['warm_recall@200']:.4f} (Baseline: 0.1817)")
+    print(f"Exact FlatIP Cold-Start (0 hist):     {summary['exact_flat_ip']['cold_recall@200']:.4f} (Baseline: 0.1658)")
+    print(f"Exact FlatIP (Active/On-Sale Items):  {summary['exact_flat_ip']['onsale_only_recall@200']:.4f}")
+    print("-" * 70)
+    print(f"Exact FlatIP Search Time:             {t_exact:.3f} s")
+    print(f"Approx IVF   Search Time:             {t_ivf:.3f} s | Recall@200: {summary['approx_ivf']['overall_recall@200']:.4f} | Overlap: {ivf_overlap:.4f}")
+    print(f"Approx HNSW  Search Time:             {t_hnsw:.3f} s | Recall@200: {summary['approx_hnsw']['overall_recall@200']:.4f} | Overlap: {hnsw_overlap:.4f}")
+    print("=" * 70)
 
 
 if __name__ == "__main__":

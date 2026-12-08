@@ -1,23 +1,27 @@
 data:
   raw_dir: "data/raw"
   processed_dir: "data/processed"
+  split: "test"            # Options: "rerank_train", "validation", "test"
   train_target_start: "2020-09-09"
   test_target_start: "2020-09-16"
   max_seq_len: 20
 
 model:
+  item_tower_kind: "hybrid"  # Options: "id", "metadata", "hybrid"
   embed_dim: 128
   hidden_dim: 128
   dropout: 0.1
-  pooling: "attention"   # "mean" or "attention"
+  pooling: "attention"       # Options: "mean" or "attention"
 
 training:
-  batch_size: 256
-  lr: 0.001
-  epochs: 5
+  batch_size: 4096
+  lr: 0.002
+  epochs: 4
   temperature: 0.07
 
 retrieval:
   top_k: 200
   nlist: 100
-  nprobe: 10
+  nprobe: 20
+  hnsw_m: 32
+  hnsw_ef_search: 128

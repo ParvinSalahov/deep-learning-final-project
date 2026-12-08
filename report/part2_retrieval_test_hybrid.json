@@ -1,0 +1,22 @@
+{
+  "split": "test",
+  "tower_kind": "hybrid",
+  "num_shoppers": 68984,
+  "exact_flat_ip": {
+    "overall_recall@200": 0.23087414892390734,
+    "warm_recall@200": 0.23597683495016314,
+    "cold_recall@200": 0.17280316430493156,
+    "onsale_only_recall@200": 0.23474357377052546,
+    "search_time_sec": 18.5354
+  },
+  "approx_ivf": {
+    "overall_recall@200": 0.23100466874961875,
+    "approx_vs_exact_overlap": 0.9942,
+    "search_time_sec": 10.019
+  },
+  "approx_hnsw": {
+    "overall_recall@200": 0.23121297997509102,
+    "approx_vs_exact_overlap": 0.9844,
+    "search_time_sec": 3.3068
+  }
+}
