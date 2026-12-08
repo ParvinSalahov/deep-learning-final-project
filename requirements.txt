@@ -1,1 +1,9 @@
-
+# Tested on Windows with Python 3.14. To train on an NVIDIA GPU, install PyTorch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu130
+torch
+faiss-cpu
+numpy
+pandas
+PyYAML
+scikit-learn
+pytest

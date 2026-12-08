@@ -1,0 +1,18 @@
+# Values all four parts must share. Change them only after the team agrees.
+
+embed_dim: 128    # item and shopper vectors, L2-normalized
+max_seq_len: 20   # most recent purchases kept per shopper
+
+# Item index: 0 is padding, products are 1..N in article_id order.
+
+# Each split predicts the 7 days that start on its cutoff date and uses only
+# purchases made before that date.
+cutoffs:
+  rerank_train: "2020-09-02"   # Part 3 trains the reranker on this week
+  validation: "2020-09-09"     # everyone tunes on this week
+  test: "2020-09-16"           # final scores only
+
+train_weeks: 4    # weeks before each cutoff that retrieval trains on (4 beat 2 and 8 on validation)
+
+raw_dir: "data/raw"
+processed_dir: "data/processed"
