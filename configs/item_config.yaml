@@ -1,0 +1,12 @@
+# Part 1 settings for training the item towers. Values the team shares are in contract.yaml.
+
+item_tower:
+  field_dim: 32      # size of each metadata field's embedding
+  hidden_dim: 256
+  dropout: 0.1
+
+training:
+  batch_size: 4096
+  lr: 0.002
+  temperature: 0.07
+  epochs: {id: 3, metadata: 8, hybrid: 4}   # best on the validation week
