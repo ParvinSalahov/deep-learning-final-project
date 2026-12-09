@@ -7,11 +7,21 @@ from pathlib import Path
 class FaissRetriever:
     """Manages FAISS index construction and top-K candidate retrieval."""
 
-    def __init__(self, embed_dim: int = 128, index_type: str = "flat", nlist: int = 100, nprobe: int = 10):
+    def __init__(
+        self,
+        embed_dim: int = 128,
+        index_type: str = "flat",
+        nlist: int = 100,
+        nprobe: int = 20,
+        hnsw_m: int = 32,
+        hnsw_ef_search: int = 128,
+    ):
         self.embed_dim = embed_dim
         self.index_type = index_type
         self.nlist = nlist
         self.nprobe = nprobe
+        self.hnsw_m = hnsw_m
+        self.hnsw_ef_search = hnsw_ef_search
         self.index = None
 
     def build(self, item_embeddings: np.ndarray) -> None:
@@ -21,8 +31,7 @@ class FaissRetriever:
         """
         emb = np.ascontiguousarray(item_embeddings, dtype=np.float32)
         faiss.normalize_L2(emb)
-        # Zero out PAD embedding (index 0) so it is never retrieved
-        emb[0] = 0.0
+        emb[0] = 0.0  # Ensure PAD (index 0) is never retrieved
 
         if self.index_type == "flat":
             self.index = faiss.IndexFlatIP(self.embed_dim)
@@ -33,6 +42,11 @@ class FaissRetriever:
             self.index.train(emb)
             self.index.add(emb)
             self.index.nprobe = self.nprobe
+        elif self.index_type == "hnsw":
+            self.index = faiss.IndexHNSWFlat(self.embed_dim, self.hnsw_m, faiss.METRIC_INNER_PRODUCT)
+            self.index.hnsw.efConstruction = 128
+            self.index.hnsw.efSearch = self.hnsw_ef_search
+            self.index.add(emb)
         else:
             raise ValueError(f"Unsupported index_type: {self.index_type}")
 
@@ -54,23 +68,5 @@ class FaissRetriever:
         self.index = faiss.read_index(str(path))
         if hasattr(self.index, "nprobe"):
             self.index.nprobe = self.nprobe
-
-
-if __name__ == "__main__":
-    # Standalone test on realistic catalog size (105,543 x 128) and 1,000 shoppers
-    rng = np.random.default_rng(42)
-    items = rng.standard_normal((105543, 128)).astype(np.float32)
-    queries = rng.standard_normal((1000, 128)).astype(np.float32)
-
-    exact = FaissRetriever(embed_dim=128, index_type="flat")
-    exact.build(items)
-    _, exact_idx, t_exact = exact.search(queries, top_k=200)
-
-    approx = FaissRetriever(embed_dim=128, index_type="ivf", nlist=100, nprobe=10)
-    approx.build(items)
-    _, approx_idx, t_approx = approx.search(queries, top_k=200)
-
-    # Measure overlap (recall of IVF relative to Exact search)
-    overlaps = [len(set(exact_idx[i]) & set(approx_idx[i])) / 200.0 for i in range(len(queries))]
-    print(f"Exact search (1000 queries): {t_exact*1000:.2f} ms")
-    print(f"IVF search   (1000 queries): {t_approx*1000:.2f} ms | Approx-vs-Exact Recall@200: {np.mean(overlaps):.4f}")
+        if hasattr(self.index, "hnsw"):
+            self.index.hnsw.efSearch = self.hnsw_ef_search
