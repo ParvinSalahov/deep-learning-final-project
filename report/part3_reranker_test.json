@@ -1,0 +1,42 @@
+{
+  "split": "test",
+  "cutoff": "2020-09-16",
+  "checkpoint": "runs/reranker/reranker.pt",
+  "checkpoint_sha256": "7bffed554ef81a1325eaa4ef5e1af8ccd8929e52da86ecc559f64e06b40e1c47",
+  "epoch_selected_on_validation": 5,
+  "candidates": "runs/retrieval/test/hybrid/test_top200_candidates.npz",
+  "shoppers": 68984,
+  "shoppers_with_no_retrieved_purchase": 39879,
+  "metrics": {
+    "recent_popularity": {
+      "all_shoppers": {
+        "ndcg@12": 0.01575737581052502,
+        "map@12": 0.008747681312782597
+      },
+      "no_retrieved_purchase": {
+        "ndcg@12": 0.005644689201839333,
+        "map@12": 0.0031461918528880367
+      }
+    },
+    "retrieval_only": {
+      "all_shoppers": {
+        "ndcg@12": 0.026282025076298603,
+        "map@12": 0.014842569915037313
+      },
+      "no_retrieved_purchase": {
+        "ndcg@12": 0.0,
+        "map@12": 0.0
+      }
+    },
+    "retrieval_plus_reranking": {
+      "all_shoppers": {
+        "ndcg@12": 0.022000963608189154,
+        "map@12": 0.01247667841107724
+      },
+      "no_retrieved_purchase": {
+        "ndcg@12": 0.0,
+        "map@12": 0.0
+      }
+    }
+  }
+}
