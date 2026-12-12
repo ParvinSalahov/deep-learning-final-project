@@ -43,7 +43,11 @@ def load_rows(settings: dict, split: str, name: str) -> dict:
 def build_towers(kind: str, settings: dict) -> tuple[torch.nn.Module, ShopperTower]:
     contract = settings["contract"]
     item_tower = build_item_tower(kind, contract["processed_dir"], contract["embed_dim"], **settings["item_tower"])
-    return item_tower.to(DEVICE), ShopperTower(**settings["shopper_tower"]).to(DEVICE)
+    shopper_options = {
+        key: settings["shopper_tower"][key]
+        for key in ("embed_dim", "hidden_dim", "dropout", "pooling")
+    }
+    return item_tower.to(DEVICE), ShopperTower(**shopper_options).to(DEVICE)
 
 
 def train_towers(kind: str, rows: dict, settings: dict, seed: int = 0, verbose: bool = True):
