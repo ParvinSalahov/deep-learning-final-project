@@ -7,11 +7,10 @@ from dataclasses import dataclass
 import json
 import logging
 from pathlib import Path
-import warnings
+from time import perf_counter
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 from cold_start_baseline import category_matching_items, trending_items
 from model_loading import load_retrieval_models
@@ -170,21 +169,38 @@ class UnifiedRecommender:
 
     def recommend(self, request: ShopperRequest) -> list[int]:
         """Return up to 12 catalog article IDs in ranked order."""
+        details = self.recommend_with_details(request)
+        return self._to_article_ids(details["ranked_indices"])
+
+    def recommend_with_details(self, request: ShopperRequest) -> dict:
+        """Return internal candidate/ranking indices and per-stage elapsed milliseconds."""
+        timings = {"encoder_ms": 0.0, "faiss_ms": 0.0, "reranker_ms": 0.0}
         history = self._internal_items(request.recent_purchases)
         favorite_ids = self._internal_items(request.favorites)
         styles = request.selected_styles or {}
         self._validate_profile(request)
 
         if history:
+            started = perf_counter()
             query = self._warm_query(history, request.age_norm, request.status_idx)
+            timings["encoder_ms"] = (perf_counter() - started) * 1000
             affinity_history = history
         elif styles or favorite_ids:
+            started = perf_counter()
             query = self._cold_query(styles, favorite_ids)
+            timings["encoder_ms"] = (perf_counter() - started) * 1000
             affinity_history = []
         else:
-            return self._to_article_ids(self.trending[:12])
+            candidates = self.trending[:self.top_k].copy()
+            return {
+                "candidate_indices": candidates,
+                "ranked_indices": candidates[:12],
+                "timings": timings,
+            }
 
+        started = perf_counter()
         scores, candidate_ids = self.retriever.search(query, top_k=self.top_k)[:2]
+        timings["faiss_ms"] = (perf_counter() - started) * 1000
         scores = np.asarray(scores[0], dtype=np.float32)
         candidate_ids = np.asarray(candidate_ids[0], dtype=np.int64)
         valid = (
@@ -195,16 +211,39 @@ class UnifiedRecommender:
         candidates, scores = candidate_ids[valid], scores[valid]
         if not len(candidates):
             logger.warning("FAISS returned no valid candidates; using pre-cutoff trending fallback")
-            return self._to_article_ids(self.trending[:12])
+            fallback = self.trending[:self.top_k].copy()
+            return {
+                "candidate_indices": fallback,
+                "ranked_indices": fallback[:12],
+                "timings": timings,
+            }
 
         if self.reranker is not None:
             counts = self._purchase_counts()
             candidate_counts = counts[candidates]
             affinity = self._category_affinity(affinity_history, candidates)
+            started = perf_counter()
             ranked = rerank_candidates(self.reranker, candidates, scores, candidate_counts, affinity)
+            timings["reranker_ms"] = (perf_counter() - started) * 1000
         else:
             ranked = candidates[np.argsort(-scores, kind="stable")[:12]].tolist()
-        return self._to_article_ids(np.asarray(ranked, dtype=np.int64))
+        return {
+            "candidate_indices": candidates,
+            "ranked_indices": np.asarray(ranked, dtype=np.int64),
+            "timings": timings,
+        }
+
+    def recommend_batch(self, requests: Sequence[ShopperRequest]) -> tuple[list[list[int]], dict[str, float]]:
+        """Recommend for a batch and return mean stage time per request."""
+        if not requests:
+            raise ValueError("requests cannot be empty")
+        results, stage_totals = [], {"encoder_ms": 0.0, "faiss_ms": 0.0, "reranker_ms": 0.0}
+        for request in requests:
+            details = self.recommend_with_details(request)
+            results.append(self._to_article_ids(details["ranked_indices"]))
+            for stage, elapsed in details["timings"].items():
+                stage_totals[stage] += elapsed
+        return results, {stage: total / len(requests) for stage, total in stage_totals.items()}
 
     def _warm_query(self, history: list[int], age_norm: float, status_idx: int) -> np.ndarray:
         sequence = np.zeros((1, self.max_seq_len), dtype=np.int64)
@@ -286,6 +325,17 @@ class UnifiedRecommender:
             matched |= feature_codes[:, field] == selected[field]
         matched[0] = False
         return np.flatnonzero(matched)
+
+    def _category_matches(self, styles: Mapping[str, str | Sequence[str]]) -> np.ndarray:
+        return category_matching_items(
+            self.purchases,
+            self.cutoff,
+            self.item_features,
+            self.feature_vocabularies,
+            styles,
+            days=7,
+            k=self.top_k,
+        )
 
     def _purchase_counts(self) -> np.ndarray:
         return self.recent_purchase_counts

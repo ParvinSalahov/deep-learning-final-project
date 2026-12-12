@@ -23,3 +23,15 @@ python src/train_preference_encoder.py --split rerank_train --tower hybrid
 ```
 
 The training script simulates onboarding examples from purchases strictly before the selected cutoff and freezes the retrieval checkpoint's item tower.
+
+## Onboarding evaluation and latency
+
+After preparing the data and creating the retrieval, preference-encoder, and optional reranker checkpoints, run:
+
+```bash
+python src/evaluate_cold_start.py --split validation --tower hybrid --iterations 100 --batch-size 16
+```
+
+For each shopper with pre-cutoff history, the evaluator creates a simulated cold-start request from up to five recent distinct favorites and their product type, product group, and color. The request has no purchase history; test-week purchases are used only as labels. It reports Recall@200, NDCG@12, and MAP@12 for the preference pipeline, seven-day trending, and category matching on the same eligible cohort. The test split remains reserved for final evaluation.
+
+The latency report includes mean, p50, p95, and p99 end-to-end times for single-user calls and request batches. It also reports per-request stage timings for shopper/preference encoding, FAISS, and reranking. Batch measurements are wall-clock times for `recommend_batch`, which currently processes requests sequentially; they describe batch submission latency rather than a vectorized-throughput optimization.
