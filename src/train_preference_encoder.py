@@ -9,7 +9,7 @@ import torch
 
 from preference_encoder import PreferenceEncoder, contrastive_loss
 from prepare_data import METADATA, Purchases, load_contract, to_day
-from train_item_tower import load_settings, load_towers
+from model_loading import load_retrieval_models
 
 
 def build_onboarding_pairs(
@@ -162,12 +162,16 @@ def main() -> None:
     split = args.split
     cutoff = to_day(contract["cutoffs"][split])
     processed = Path(contract["processed_dir"])
-    settings = load_settings()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    tower_dir = Path("runs/item_tower") / split / args.tower
-    item_tower, _ = load_towers(tower_dir, settings)
-    item_tower = item_tower.to(device).eval()
+    retrieval_dir = Path("runs/retrieval") / split / args.tower
+    item_tower, _, _ = load_retrieval_models(
+        retrieval_dir / "two_tower_checkpoint.pt",
+        processed,
+        device,
+        expected_split=split,
+        expected_tower_kind=args.tower,
+    )
     item_features = np.load(processed / "item_features.npy")
     purchases = Purchases.load(processed / "purchases.npz")
     seed_items, target_items = build_onboarding_pairs(
@@ -204,6 +208,8 @@ def main() -> None:
             "model_state": model.cpu().state_dict(),
             "field_sizes": field_sizes,
             "embed_dim": contract["embed_dim"],
+            "field_dim": args.field_dim,
+            "hidden_dim": args.hidden_dim,
             "split": split,
             "cutoff": contract["cutoffs"][split],
             "tower_kind": args.tower,
