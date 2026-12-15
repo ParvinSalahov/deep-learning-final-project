@@ -12,13 +12,22 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from cold_start_baseline import category_matching_items, trending_items
-from model_loading import load_retrieval_models
-from preference_encoder import PreferenceEncoder, encode_selected_styles
-from prepare_data import METADATA, Purchases, load_contract, to_day
-from reranker import load_reranker, rerank_candidates
-from retrieval import FaissRetriever
-from shopper_tower import ShopperTower
+if __package__:
+    from .cold_start_baseline import category_matching_items, trending_items
+    from .model_loading import checkpoint_sha256, load_retrieval_models
+    from .preference_encoder import PreferenceEncoder, encode_selected_styles
+    from .prepare_data import METADATA, Purchases, load_contract, to_day
+    from .reranker import load_reranker, rerank_candidates
+    from .retrieval import FaissRetriever
+    from .shopper_tower import ShopperTower
+else:  # Keep the training and evaluation scripts runnable as python src/<script>.py.
+    from cold_start_baseline import category_matching_items, trending_items
+    from model_loading import checkpoint_sha256, load_retrieval_models
+    from preference_encoder import PreferenceEncoder, encode_selected_styles
+    from prepare_data import METADATA, Purchases, load_contract, to_day
+    from reranker import load_reranker, rerank_candidates
+    from retrieval import FaissRetriever
+    from shopper_tower import ShopperTower
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +64,7 @@ class UnifiedRecommender:
         max_seq_len: int = 20,
         top_k: int = 200,
         device: torch.device | None = None,
+        preference_metadata: dict | None = None,
     ):
         if max_seq_len < 1 or top_k < 1:
             raise ValueError("max_seq_len and top_k must be positive")
@@ -66,6 +76,7 @@ class UnifiedRecommender:
         self.item_tower = item_tower.eval()
         self.shopper_tower = shopper_tower.eval()
         self.preference_encoder = preference_encoder.eval() if preference_encoder else None
+        self.preference_metadata = preference_metadata
         self.retriever = retriever
         self.reranker = reranker.eval() if reranker else None
         self.article_to_idx = {str(key): int(value) for key, value in article_to_idx.items()}
@@ -93,8 +104,14 @@ class UnifiedRecommender:
         preference_path: str | Path | None = None,
         top_k: int = 200,
         device: torch.device | None = None,
+        index_type: str = "exact",
+        hnsw_ef_search: int = 128,
     ) -> "UnifiedRecommender":
-        """Load trained towers, their matching FAISS index, and optional models."""
+        """Load the split's exact or HNSW index. Exact is the offline evaluation default."""
+        if index_type not in ("exact", "hnsw"):
+            raise ValueError("index_type must be 'exact' or 'hnsw'")
+        if index_type == "hnsw" and hnsw_ef_search < 1:
+            raise ValueError("hnsw_ef_search must be positive")
         contract = load_contract()
         if split not in contract["cutoffs"]:
             raise ValueError(f"Unknown split: {split}")
@@ -102,6 +119,9 @@ class UnifiedRecommender:
         retrieval_dir = Path("runs/retrieval") / split / tower_kind
         selected_device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+        index_path = retrieval_dir / f"faiss_{index_type}.index"
+        if not index_path.is_file():
+            raise FileNotFoundError(f"Missing {index_type} FAISS index: {index_path}")
         item_tower, shopper_tower, _ = load_retrieval_models(
             retrieval_dir / "two_tower_checkpoint.pt",
             processed,
@@ -110,11 +130,13 @@ class UnifiedRecommender:
             expected_tower_kind=tower_kind,
         )
 
-        index_path = retrieval_dir / "faiss_exact.index"
-        retriever = FaissRetriever(embed_dim=contract["embed_dim"])
-        retriever.load(str(index_path))
-        item_embeddings_path = retrieval_dir / "item_embeddings.npy"
-        item_embeddings = np.load(item_embeddings_path)
+        retriever = FaissRetriever(
+            embed_dim=contract["embed_dim"],
+            index_type="flat" if index_type == "exact" else "hnsw",
+            hnsw_ef_search=hnsw_ef_search,
+        )
+        item_embeddings = np.load(retrieval_dir / "item_embeddings.npy")
+        retriever.load(str(index_path), expected_items=len(item_embeddings))
 
         mapping = json.loads((processed / "article_mapping.json").read_text(encoding="utf-8"))
         item_features = np.load(processed / "item_features.npy")
@@ -122,6 +144,7 @@ class UnifiedRecommender:
         purchases = Purchases.load(processed / "purchases.npz")
 
         preference_encoder = None
+        preference_metadata = None
         selected_preference_path = Path(preference_path) if preference_path else (
             Path("runs/preference_encoder") / split / "preference_encoder.pt"
         )
@@ -129,6 +152,12 @@ class UnifiedRecommender:
             checkpoint = torch.load(selected_preference_path, map_location="cpu", weights_only=True)
             if checkpoint["split"] != split or checkpoint["tower_kind"] != tower_kind:
                 raise ValueError("Preference encoder and item tower artifacts use different split/tower settings")
+            if checkpoint["cutoff"] != contract["cutoffs"][split]:
+                raise ValueError("Preference encoder cutoff does not match the requested split")
+            if "retrieval_sha256" in checkpoint:
+                actual = checkpoint_sha256(retrieval_dir / "two_tower_checkpoint.pt")
+                if checkpoint["retrieval_sha256"] != actual:
+                    raise ValueError("Preference encoder was trained with a different retrieval checkpoint")
             preference_encoder = PreferenceEncoder(
                 checkpoint["field_sizes"],
                 embed_dim=checkpoint["embed_dim"],
@@ -137,6 +166,10 @@ class UnifiedRecommender:
             )
             preference_encoder.load_state_dict(checkpoint["model_state"])
             preference_encoder.to(selected_device).eval()
+            preference_metadata = {
+                key: checkpoint[key] for key in ("training_pairs", "training_settings", "retrieval_sha256")
+                if key in checkpoint
+            }
         else:
             logger.warning(
                 "Preference encoder artifact %s is missing; preference requests will use baseline adapters",
@@ -153,6 +186,7 @@ class UnifiedRecommender:
             item_tower=item_tower,
             shopper_tower=shopper_tower,
             preference_encoder=preference_encoder,
+            preference_metadata=preference_metadata,
             retriever=retriever,
             reranker=ranker,
             article_to_idx=mapping["article_to_idx"],
@@ -172,31 +206,34 @@ class UnifiedRecommender:
         details = self.recommend_with_details(request)
         return self._to_article_ids(details["ranked_indices"])
 
-    def recommend_with_details(self, request: ShopperRequest) -> dict:
-        """Return internal candidate/ranking indices and per-stage elapsed milliseconds."""
-        timings = {"encoder_ms": 0.0, "faiss_ms": 0.0, "reranker_ms": 0.0}
+    def _encode_request(self, request: ShopperRequest) -> tuple[str, np.ndarray | None, list[int]]:
+        """Share the same query construction between serving and paired index comparisons."""
         history = self._internal_items(request.recent_purchases)
         favorite_ids = self._internal_items(request.favorites)
         styles = request.selected_styles or {}
         self._validate_profile(request)
 
         if history:
-            started = perf_counter()
-            query = self._warm_query(history, request.age_norm, request.status_idx)
-            timings["encoder_ms"] = (perf_counter() - started) * 1000
-            affinity_history = history
-        elif styles or favorite_ids:
-            started = perf_counter()
-            query = self._cold_query(styles, favorite_ids)
-            timings["encoder_ms"] = (perf_counter() - started) * 1000
-            affinity_history = []
-        else:
+            return "shopper_tower", self._warm_query(history, request.age_norm, request.status_idx), history
+        if styles or favorite_ids:
+            route = "preference_encoder" if self.preference_encoder is not None else "preference_fallback"
+            return route, self._cold_query(styles, favorite_ids), []
+        return "trending", None, []
+
+    def recommend_with_details(self, request: ShopperRequest) -> dict:
+        """Return internal candidate/ranking indices and per-stage elapsed milliseconds."""
+        timings = {"encoder_ms": 0.0, "faiss_ms": 0.0, "reranker_ms": 0.0}
+        started = perf_counter()
+        route, query, affinity_history = self._encode_request(request)
+        if query is None:
             candidates = self.trending[:self.top_k].copy()
             return {
+                "route": "trending",
                 "candidate_indices": candidates,
                 "ranked_indices": candidates[:12],
                 "timings": timings,
             }
+        timings["encoder_ms"] = (perf_counter() - started) * 1000
 
         started = perf_counter()
         scores, candidate_ids = self.retriever.search(query, top_k=self.top_k)[:2]
@@ -213,6 +250,7 @@ class UnifiedRecommender:
             logger.warning("FAISS returned no valid candidates; using pre-cutoff trending fallback")
             fallback = self.trending[:self.top_k].copy()
             return {
+                "route": "trending_fallback",
                 "candidate_indices": fallback,
                 "ranked_indices": fallback[:12],
                 "timings": timings,
@@ -228,6 +266,7 @@ class UnifiedRecommender:
         else:
             ranked = candidates[np.argsort(-scores, kind="stable")[:12]].tolist()
         return {
+            "route": route,
             "candidate_indices": candidates,
             "ranked_indices": np.asarray(ranked, dtype=np.int64),
             "timings": timings,

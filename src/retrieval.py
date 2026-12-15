@@ -64,8 +64,15 @@ class FaissRetriever:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         faiss.write_index(self.index, str(path))
 
-    def load(self, path: str) -> None:
-        self.index = faiss.read_index(str(path))
+    def load(self, path: str, *, expected_items: int | None = None) -> None:
+        index = faiss.read_index(str(path))
+        if expected_items is not None:
+            expected_type = {"flat": faiss.IndexFlat, "hnsw": faiss.IndexHNSW, "ivf": faiss.IndexIVF}
+            if not isinstance(index, expected_type[self.index_type]) or index.metric_type != faiss.METRIC_INNER_PRODUCT:
+                raise ValueError(f"Expected a {self.index_type} inner-product FAISS index at {path}")
+            if index.d != self.embed_dim or index.ntotal != expected_items:
+                raise ValueError(f"FAISS index dimensions or catalog size do not match at {path}")
+        self.index = index
         if hasattr(self.index, "nprobe"):
             self.index.nprobe = self.nprobe
         if hasattr(self.index, "hnsw"):

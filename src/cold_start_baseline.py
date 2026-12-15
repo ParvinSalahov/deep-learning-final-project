@@ -4,7 +4,10 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from prepare_data import METADATA, Purchases, popular_items
+if __package__:
+    from .prepare_data import METADATA, Purchases, popular_items
+else:
+    from prepare_data import METADATA, Purchases, popular_items
 
 
 def trending_items(

@@ -12,9 +12,16 @@ from time import perf_counter
 
 import numpy as np
 
-from inference import ShopperRequest, UnifiedRecommender
-from metrics import average, score_shoppers
-from prepare_data import METADATA, load_contract
+if __package__:
+    from .inference import ShopperRequest, UnifiedRecommender
+    from .metrics import average, score_shoppers
+    from .model_loading import checkpoint_sha256
+    from .prepare_data import METADATA, load_contract
+else:
+    from inference import ShopperRequest, UnifiedRecommender
+    from metrics import average, score_shoppers
+    from model_loading import checkpoint_sha256
+    from prepare_data import METADATA, load_contract
 
 
 STYLE_FIELDS = ("product_type_no", "product_group_name", "colour_group_code")
@@ -85,6 +92,8 @@ def evaluate_onboarding(
     idx_to_article: np.ndarray,
 ) -> dict:
     """Compare the preference pipeline, trending, and category matching on one cohort."""
+    if recommender.preference_encoder is None:
+        raise ValueError("Cold-start evaluation requires a trained preference encoder")
     requests, eligible = build_onboarding_requests(
         rows,
         idx_to_article,
@@ -95,15 +104,25 @@ def evaluate_onboarding(
     preference_candidates: dict[int, np.ndarray] = {}
     preference_ranked: dict[int, np.ndarray] = {}
     category_ranked: dict[int, np.ndarray] = {}
+    category_cache = {}
 
-    for row_index in np.flatnonzero(eligible):
+    cohort = np.flatnonzero(eligible)
+    for count, row_index in enumerate(cohort, 1):
         request = requests[row_index]
         details = recommender.recommend_with_details(request)
+        if details["route"] != "preference_encoder":
+            raise RuntimeError(f"Expected preference_encoder for row {row_index}, got {details['route']}")
         preference_candidates[int(row_index)] = details["candidate_indices"]
         preference_ranked[int(row_index)] = details["ranked_indices"]
         styles = request.selected_styles
         if styles:
-            category_ranked[int(row_index)] = recommender._category_matches(styles)
+            # The cutoff and catalog are fixed, so identical onboarding styles share a ranking.
+            key = tuple(styles.items())
+            if key not in category_cache:
+                category_cache[key] = recommender._category_matches(styles)
+            category_ranked[int(row_index)] = category_cache[key]
+        if count % 10000 == 0:
+            print(f"Evaluated {count:,}/{len(cohort):,} onboarding requests", flush=True)
 
     n_rows = len(rows["seq_matrix"])
     top_k = recommender.top_k
@@ -212,7 +231,19 @@ def main() -> None:
     contract = load_contract()
     processed = Path(contract["processed_dir"])
     split_dir = processed / args.split
-    recommender = UnifiedRecommender.from_artifacts(split=args.split, tower_kind=args.tower)
+    checkpoint = Path("runs/preference_encoder") / args.split / "preference_encoder.pt"
+    if not checkpoint.is_file():
+        parser.error(
+            f"Missing preference encoder checkpoint: {checkpoint}. "
+            f"Run python src/train_preference_encoder.py --split {args.split} --tower {args.tower} first."
+        )
+    recommender = UnifiedRecommender.from_artifacts(
+        split=args.split, tower_kind=args.tower, preference_path=checkpoint
+    )
+    if recommender.preference_encoder is None or recommender.preference_encoder.training:
+        parser.error(f"Failed to load a trained preference encoder in evaluation mode from {checkpoint}")
+    digest = checkpoint_sha256(checkpoint)
+    print(f"Loaded preference encoder in evaluation mode from {checkpoint} (SHA-256 {digest})", flush=True)
     with np.load(split_dir / "test_data.npz") as data:
         rows = {key: data[key] for key in data.files}
     idx_to_article = np.load(processed / "idx_to_article.npy")
@@ -250,6 +281,12 @@ def main() -> None:
         "cutoff": contract["cutoffs"][args.split],
         "tower": args.tower,
         "onboarding": {
+            "checkpoint": checkpoint.as_posix(),
+            "checkpoint_sha256": digest,
+            **recommender.preference_metadata,
+            "ranking": "reranker" if recommender.reranker is not None else "retrieval_scores",
+            "index": "faiss_exact",
+            "preference_encoder_requests": evaluation["evaluated_shoppers"],
             "simulated_inputs": "favorites and selected styles are derived only from saved pre-cutoff histories",
             "evaluated_shoppers": evaluation["evaluated_shoppers"],
             "metrics": evaluation["metrics"],

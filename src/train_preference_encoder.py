@@ -9,7 +9,7 @@ import torch
 
 from preference_encoder import PreferenceEncoder, contrastive_loss
 from prepare_data import METADATA, Purchases, load_contract, to_day
-from model_loading import load_retrieval_models
+from model_loading import checkpoint_sha256, load_retrieval_models
 
 
 def build_onboarding_pairs(
@@ -163,10 +163,14 @@ def main() -> None:
     cutoff = to_day(contract["cutoffs"][split])
     processed = Path(contract["processed_dir"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.manual_seed(args.seed)
 
     retrieval_dir = Path("runs/retrieval") / split / args.tower
+    retrieval_path = retrieval_dir / "two_tower_checkpoint.pt"
+    retrieval_sha256 = checkpoint_sha256(retrieval_path)
+    print(f"Loading frozen {args.tower} tower from {retrieval_path} (SHA-256 {retrieval_sha256})", flush=True)
     item_tower, _, _ = load_retrieval_models(
-        retrieval_dir / "two_tower_checkpoint.pt",
+        retrieval_path,
         processed,
         device,
         expected_split=split,
@@ -213,7 +217,12 @@ def main() -> None:
             "split": split,
             "cutoff": contract["cutoffs"][split],
             "tower_kind": args.tower,
+            "retrieval_sha256": retrieval_sha256,
             "training_pairs": len(target_items),
+            "training_settings": {
+                key: value for key, value in vars(args).items()
+                if key not in ("output", "split", "tower")
+            },
         },
         output,
     )
