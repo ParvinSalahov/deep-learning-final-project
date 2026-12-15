@@ -7,6 +7,7 @@ from evaluate_cold_start import (
     build_onboarding_requests,
     evaluate_onboarding,
     latency_summary,
+    main,
 )
 from inference import ShopperRequest
 from inference import UnifiedRecommender
@@ -98,6 +99,41 @@ def test_evaluation_compares_encoder_trending_and_category_matching(recommender)
     for metric_set in result["metrics"].values():
         assert set(metric_set) == {"recall@5", "ndcg@12", "map@12"}
         assert all(0 <= score <= 1 for score in metric_set.values())
+
+
+def test_evaluation_rejects_a_missing_preference_encoder(recommender):
+    recommender.preference_encoder = None
+
+    with pytest.raises(ValueError, match="requires a trained preference encoder"):
+        evaluate_onboarding(recommender, {}, recommender.idx_to_article)
+
+
+def test_cli_stops_before_writing_a_report_without_checkpoint(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["evaluate_cold_start.py", "--split", "validation"])
+    monkeypatch.setattr("evaluate_cold_start.load_contract", lambda: {"processed_dir": "data"})
+
+    with pytest.raises(SystemExit) as error:
+        main()
+
+    assert error.value.code == 2
+    assert "Missing preference encoder checkpoint" in capsys.readouterr().err
+    assert not (tmp_path / "report").exists()
+
+
+def test_evaluation_rejects_trending_fallback_after_empty_search(recommender, monkeypatch):
+    rows = {
+        "seq_matrix": np.array([[0, 0, 1, 2]]),
+        "target_row": np.array([0]),
+        "target_item": np.array([3]),
+    }
+    monkeypatch.setattr(
+        recommender.retriever, "search",
+        lambda query, top_k: (np.zeros((1, top_k)), np.zeros((1, top_k))),
+    )
+
+    with pytest.raises(RuntimeError, match="trending_fallback"):
+        evaluate_onboarding(recommender, rows, recommender.idx_to_article)
 
 
 def test_latency_summary_reports_required_statistics():

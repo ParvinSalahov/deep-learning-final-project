@@ -3,12 +3,13 @@ import pytest
 import torch
 
 from inference import ShopperRequest, UnifiedRecommender
-from item_tower import IdItemTower
-from model_loading import load_retrieval_models
+from item_tower import IdItemTower, build_item_tower
+from model_loading import checkpoint_sha256, load_retrieval_models
 from preference_encoder import PreferenceEncoder
 from prepare_data import METADATA, Purchases, to_day
 from retrieval import FaissRetriever
 from shopper_tower import ShopperTower
+from train_preference_encoder import main as train_preference_encoder
 
 
 @pytest.fixture
@@ -152,3 +153,40 @@ def test_retrieval_checkpoint_loader_restores_matching_towers(tmp_path):
         load_retrieval_models(
             checkpoint_path, processed, torch.device("cpu"), expected_split="validation"
         )
+
+
+def test_trained_preference_encoder_requires_its_original_tower(tiny, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    monkeypatch.setattr("inference.load_contract", lambda: tiny["contract"])
+    monkeypatch.setattr("train_preference_encoder.load_contract", lambda: tiny["contract"])
+    folder = tmp_path / "runs/retrieval/validation/hybrid"
+    folder.mkdir(parents=True)
+    tower_path = folder / "two_tower_checkpoint.pt"
+    tower = build_item_tower("hybrid", tiny["processed"]).eval()
+    options = dict(embed_dim=128, hidden_dim=128, dropout=0.1, pooling="attention")
+    checkpoint = {
+        "split": "validation", "tower_kind": "hybrid", "config": {"model": options},
+        "item_tower": tower.state_dict(), "shopper_tower": ShopperTower(**options).state_dict(),
+    }
+    torch.save(checkpoint, tower_path)
+    with torch.no_grad():
+        vectors = tower(torch.arange(len(tiny["article_ids"]) + 1)).numpy()
+    np.save(folder / "item_embeddings.npy", vectors)
+    index = FaissRetriever()
+    index.build(vectors)
+    index.save(folder / "faiss_exact.index")
+
+    monkeypatch.setattr("sys.argv", ["train_preference_encoder.py", "--split", "validation", "--epochs", "1"])
+    train_preference_encoder()
+    model = UnifiedRecommender.from_artifacts(split="validation")
+    assert not model.preference_encoder.training
+    assert model.preference_metadata["retrieval_sha256"] == checkpoint_sha256(tower_path)
+    request = ShopperRequest(favorites=[int(tiny["article_ids"][0])])
+    assert model.recommend_with_details(request)["route"] == "preference_encoder"
+
+    # A replacement run can have the same split, architecture, and filename.
+    checkpoint["item_tower"] = build_item_tower("hybrid", tiny["processed"]).state_dict()
+    torch.save(checkpoint, tower_path)
+    with pytest.raises(ValueError, match="different retrieval checkpoint"):
+        UnifiedRecommender.from_artifacts(split="validation")

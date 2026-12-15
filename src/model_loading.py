@@ -1,11 +1,21 @@
 """Load the exact shopper and item towers used to export a retrieval index."""
 
+import hashlib
 from pathlib import Path
 
 import torch
 
 from item_tower import build_item_tower
 from shopper_tower import ShopperTower
+
+
+def checkpoint_sha256(path: Path) -> str:
+    """Identify a specific training run even if its split and tower are reused."""
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def load_retrieval_models(
@@ -36,4 +46,4 @@ def load_retrieval_models(
     return item_tower.to(device).eval(), shopper_tower.to(device).eval(), checkpoint
 
 
-__all__ = ["load_retrieval_models"]
+__all__ = ["checkpoint_sha256", "load_retrieval_models"]

@@ -1,0 +1,266 @@
+{
+  "split": "test",
+  "cutoff": "2020-09-16",
+  "tower": "hybrid",
+  "onboarding": {
+    "checkpoint": "runs/preference_encoder/test/preference_encoder.pt",
+    "checkpoint_sha256": "83de72e89e3818ed89f51421e2e39eb55da95eeb170189483663fb13ff3819bc",
+    "training_pairs": 4947500,
+    "training_settings": {
+      "epochs": 5,
+      "batch_size": 2048,
+      "max_favorites": 5,
+      "max_examples_per_shopper": 5,
+      "field_dim": 32,
+      "hidden_dim": 256,
+      "temperature": 0.07,
+      "lr": 0.001,
+      "seed": 42
+    },
+    "retrieval_sha256": "d5d2c52c94314480771e7a772789ef622c906e4d4a872e5a29281d5dc9664318",
+    "ranking": "reranker",
+    "index": "faiss_exact",
+    "preference_encoder_requests": 63412,
+    "simulated_inputs": "favorites and selected styles are derived only from saved pre-cutoff histories",
+    "evaluated_shoppers": 63412,
+    "metrics": {
+      "preference_encoder": {
+        "recall@200": 0.02882160480093229,
+        "ndcg@12": 0.0030144635832795694,
+        "map@12": 0.0017457876374803432
+      },
+      "trending": {
+        "recall@200": 0.18202516188247964,
+        "ndcg@12": 0.015891269976249373,
+        "map@12": 0.008824102303197169
+      },
+      "category_matching": {
+        "recall@200": 0.034550404379043616,
+        "ndcg@12": 0.013055687731878911,
+        "map@12": 0.008630909105578318
+      }
+    }
+  },
+  "latency": {
+    "iterations": 100,
+    "batch_size": 16,
+    "routes": {
+      "warm_shopper": {
+        "single_user": {
+          "batch_size": 1,
+          "end_to_end_call_latency": {
+            "mean_ms": 6.621196989435703,
+            "p50_ms": 5.790782044641674,
+            "p95_ms": 6.581564340740442,
+            "p99_ms": 20.021516946144654
+          },
+          "per_request_latency": {
+            "mean_ms": 6.621196989435703,
+            "p50_ms": 5.790782044641674,
+            "p95_ms": 6.581564340740442,
+            "p99_ms": 20.021516946144654
+          },
+          "stage_latency_per_request": {
+            "encoder_ms": {
+              "mean_ms": 2.2446082276292145,
+              "p50_ms": 1.433581463061273,
+              "p95_ms": 1.7622568644583225,
+              "p99_ms": 15.118739525787781
+            },
+            "faiss_ms": {
+              "mean_ms": 3.693270208314061,
+              "p50_ms": 3.6634424468502402,
+              "p95_ms": 4.01266134576872,
+              "p99_ms": 4.601380180101844
+            },
+            "reranker_ms": {
+              "mean_ms": 0.42202624725177884,
+              "p50_ms": 0.4059294005855918,
+              "p95_ms": 0.5324461963027716,
+              "p99_ms": 0.6136906892061235
+            }
+          }
+        },
+        "batch": {
+          "batch_size": 16,
+          "end_to_end_call_latency": {
+            "mean_ms": 94.05134515371174,
+            "p50_ms": 94.41592846997082,
+            "p95_ms": 99.86862395890057,
+            "p99_ms": 102.21210768213496
+          },
+          "per_request_latency": {
+            "mean_ms": 5.8782090721069835,
+            "p50_ms": 5.900995529373176,
+            "p95_ms": 6.241788997431286,
+            "p99_ms": 6.388256730133435
+          },
+          "stage_latency_per_request": {
+            "encoder_ms": {
+              "mean_ms": 1.457867164281197,
+              "p50_ms": 1.460734180000145,
+              "p95_ms": 1.5514843093114905,
+              "p99_ms": 1.591806405485841
+            },
+            "faiss_ms": {
+              "mean_ms": 3.7405380957352463,
+              "p50_ms": 3.778816753765568,
+              "p95_ms": 3.9794344796973746,
+              "p99_ms": 4.049173696694197
+            },
+            "reranker_ms": {
+              "mean_ms": 0.4271689611778129,
+              "p50_ms": 0.4246078387950547,
+              "p95_ms": 0.46330670156748965,
+              "p99_ms": 0.4946605546865613
+            }
+          }
+        }
+      },
+      "preference_cold_start": {
+        "single_user": {
+          "batch_size": 1,
+          "end_to_end_call_latency": {
+            "mean_ms": 5.6725359335541725,
+            "p50_ms": 5.623011500574648,
+            "p95_ms": 6.230569595936686,
+            "p99_ms": 6.3155982084572315
+          },
+          "per_request_latency": {
+            "mean_ms": 5.6725359335541725,
+            "p50_ms": 5.623011500574648,
+            "p95_ms": 6.230569595936686,
+            "p99_ms": 6.3155982084572315
+          },
+          "stage_latency_per_request": {
+            "encoder_ms": {
+              "mean_ms": 1.344253895804286,
+              "p50_ms": 1.3376110000535846,
+              "p95_ms": 1.5148625825531778,
+              "p99_ms": 1.6247285041026776
+            },
+            "faiss_ms": {
+              "mean_ms": 3.825302666518837,
+              "p50_ms": 3.779492457397282,
+              "p95_ms": 4.115122242365032,
+              "p99_ms": 4.229842529166491
+            },
+            "reranker_ms": {
+              "mean_ms": 0.4186269617639482,
+              "p50_ms": 0.4042114596813917,
+              "p95_ms": 0.5240265163592994,
+              "p99_ms": 0.5897635151632136
+            }
+          }
+        },
+        "batch": {
+          "batch_size": 16,
+          "end_to_end_call_latency": {
+            "mean_ms": 91.56919119646773,
+            "p50_ms": 91.59118041861802,
+            "p95_ms": 96.93954563699663,
+            "p99_ms": 98.58733953675255
+          },
+          "per_request_latency": {
+            "mean_ms": 5.723074449779233,
+            "p50_ms": 5.7244487761636265,
+            "p95_ms": 6.058721602312289,
+            "p99_ms": 6.1617087210470345
+          },
+          "stage_latency_per_request": {
+            "encoder_ms": {
+              "mean_ms": 1.358141353703104,
+              "p50_ms": 1.3545874098781496,
+              "p95_ms": 1.4443124586250633,
+              "p99_ms": 1.4749318148824386
+            },
+            "faiss_ms": {
+              "mean_ms": 3.862835044710664,
+              "p50_ms": 3.865394595777616,
+              "p95_ms": 4.081095069705043,
+              "p99_ms": 4.12829303444596
+            },
+            "reranker_ms": {
+              "mean_ms": 0.4216243758855853,
+              "p50_ms": 0.41786333167692646,
+              "p95_ms": 0.47339867378468625,
+              "p99_ms": 0.48610811907565227
+            }
+          }
+        }
+      },
+      "pure_cold_start": {
+        "single_user": {
+          "batch_size": 1,
+          "end_to_end_call_latency": {
+            "mean_ms": 0.013404716737568378,
+            "p50_ms": 0.012983917258679867,
+            "p95_ms": 0.014946667943149805,
+            "p99_ms": 0.034566905815154314
+          },
+          "per_request_latency": {
+            "mean_ms": 0.013404716737568378,
+            "p50_ms": 0.012983917258679867,
+            "p95_ms": 0.014946667943149805,
+            "p99_ms": 0.034566905815154314
+          },
+          "stage_latency_per_request": {
+            "encoder_ms": {
+              "mean_ms": 0.0,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "p99_ms": 0.0
+            },
+            "faiss_ms": {
+              "mean_ms": 0.0,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "p99_ms": 0.0
+            },
+            "reranker_ms": {
+              "mean_ms": 0.0,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "p99_ms": 0.0
+            }
+          }
+        },
+        "batch": {
+          "batch_size": 16,
+          "end_to_end_call_latency": {
+            "mean_ms": 0.14843554934486747,
+            "p50_ms": 0.128601910546422,
+            "p95_ms": 0.20732854027301073,
+            "p99_ms": 0.21804423304274725
+          },
+          "per_request_latency": {
+            "mean_ms": 0.009277221834054217,
+            "p50_ms": 0.008037619409151375,
+            "p95_ms": 0.01295803376706317,
+            "p99_ms": 0.013627764565171703
+          },
+          "stage_latency_per_request": {
+            "encoder_ms": {
+              "mean_ms": 0.0,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "p99_ms": 0.0
+            },
+            "faiss_ms": {
+              "mean_ms": 0.0,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "p99_ms": 0.0
+            },
+            "reranker_ms": {
+              "mean_ms": 0.0,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "p99_ms": 0.0
+            }
+          }
+        }
+      }
+    }
+  }
+}
