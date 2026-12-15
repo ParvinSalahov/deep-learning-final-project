@@ -12,10 +12,16 @@ from time import perf_counter
 
 import numpy as np
 
-from inference import ShopperRequest, UnifiedRecommender
-from metrics import average, score_shoppers
-from model_loading import checkpoint_sha256
-from prepare_data import METADATA, load_contract
+if __package__:
+    from .inference import ShopperRequest, UnifiedRecommender
+    from .metrics import average, score_shoppers
+    from .model_loading import checkpoint_sha256
+    from .prepare_data import METADATA, load_contract
+else:
+    from inference import ShopperRequest, UnifiedRecommender
+    from metrics import average, score_shoppers
+    from model_loading import checkpoint_sha256
+    from prepare_data import METADATA, load_contract
 
 
 STYLE_FIELDS = ("product_type_no", "product_group_name", "colour_group_code")

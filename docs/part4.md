@@ -1,5 +1,57 @@
 # Part 4 — Cold-start inference
 
+## Calling the model from the project root
+
+Start Python in the repository root with the project dependencies installed. The package import works without adding `src` to `PYTHONPATH`. Load the model once at service startup and reuse it across requests. This example exercises the demo settings on the academy validation artifacts. The public demo will need its own synthetic catalog and trained artifacts.
+
+```python
+from pathlib import Path
+import yaml
+from src.inference import ShopperRequest, UnifiedRecommender
+
+settings = yaml.safe_load(Path("configs/demo_inference.yaml").read_text(encoding="utf-8"))
+model = UnifiedRecommender.from_artifacts(split="validation", **settings)
+guest = model.recommend(ShopperRequest())
+by_style = model.recommend(ShopperRequest(selected_styles={"product_type_no": "Trousers"}))
+# Use known catalog IDs from the guest list to simulate two other requests.
+by_favorite = model.recommend(ShopperRequest(favorites=guest[:2]))
+returning = model.recommend(ShopperRequest(recent_purchases=guest[:3]))
+```
+
+Requests and responses use catalog article IDs. Order `recent_purchases` from oldest to newest. Optional `age_norm` and `status_idx` use the existing shopper-feature encoding and default to zero. History takes precedence over preferences. The shopper tower handles history, the preference encoder handles styles or favorites, and guests get seven-day trending items without a FAISS search.
+
+FAISS retrieves up to 200 candidates for personalized requests. The reranker selects up to 12 items. If the reranker checkpoint is absent, retrieval scores determine the order. If the preference encoder is absent, inference uses pooled favorite embeddings or style-matched popularity with a metadata fallback. The benchmark requires both learned checkpoints.
+
+`from_artifacts` defaults to `index_type="exact"` for reproducible offline evaluation. Set `index_type="hnsw"` for approximate search. The loader checks the requested file, FAISS index class, inner-product metric, dimension and item count before accepting requests. Both index files belong alongside the split's tower and item embeddings.
+
+## Choosing the serving index
+
+Use **HNSW with `efSearch=1024`** for the demo. [Demo settings](../configs/demo_inference.yaml) keep the existing 200 candidates and hybrid tower. In the wider search, p95 inference fell from 7.29 to 4.89 ms for history requests and from 6.22 to 4.45 ms for preferences relative to paired exact search. The narrower search was faster and returned slightly higher purchase recall in this replay, but only 70.84% of exact preference candidates. The wider setting preserved 97.63% of those candidates while keeping purchase recall close to exact search. Recheck this trade-off after training on the synthetic catalog.
+
+| Validation request | Search | Recall@200 | Overlap | FAISS p95 (ms) | Inference p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| History | Exact, run 160 | 0.216607 | 100% | 4.31 | 6.27 |
+| History | HNSW 128 | 0.216761 | 98.54% | 0.39 | 2.42 |
+| History | Exact, run 161 | 0.216607 | 100% | 4.49 | 7.29 |
+| History | HNSW 1024 | 0.216598 | 99.996% | 2.12 | 4.89 |
+| Preferences | Exact, run 160 | 0.028127 | 100% | 4.35 | 6.10 |
+| Preferences | HNSW 128 | 0.029474 | 70.84% | 0.52 | 2.30 |
+| Preferences | Exact, run 161 | 0.028127 | 100% | 4.32 | 6.22 |
+| Preferences | HNSW 1024 | 0.028272 | 97.63% | 2.53 | 4.45 |
+
+The [128 report](../report/inference_validation.json) and [1024 report](../report/inference_validation_ef1024.json) include smoke checks with both indexes. Purchase history, styles only, favorites only, styles with favorites, and guest requests each returned **12 unique, valid catalog IDs**. The three preference cases used the learned encoder. The guest used trending.
+
+Run the comparisons from the project root in the academy virtual environment. Each command requires the hybrid validation run, including `faiss_exact.index` and `faiss_hnsw.index`, the validation preference encoder and the Part 3 reranker.
+
+```bash
+python -m src.benchmark_inference
+python -m src.benchmark_inference --hnsw-ef-search 1024 --output report/inference_validation_ef1024.json
+```
+
+Each run uses the same 66,624 validation shoppers for two scenarios. The first uses real pre-cutoff purchase histories and saved shopper features. The second simulates onboarding by hiding history and supplying favorites and styles. For each scenario the benchmark encodes every request once and searches both indexes with the same vectors. **Recall@200** measures the share of next-week purchases retrieved. **Overlap** measures the share of exact neighbors also returned by HNSW. These can move in different directions because an approximate search can retrieve a purchased item that fell outside the exact top 200.
+
+Latency uses separate single requests at concurrency one. Each index gets 20 warmups followed by the same 512 sampled shoppers per scenario (seed 42), alternating index order. The academy machine ran PyTorch on CUDA and FAISS on four CPU threads. Inference time includes encoding, search, reranking and catalog ID conversion. Model loading, the network, Cloudflare, D1 and Modal are outside this measurement.
+
 ## Reproduce the onboarding experiment
 
 Use the prepared academy data and the Part 3 checkpoint at `runs/reranker/reranker.pt`. For each split, `two_tower_checkpoint.pt`, `item_embeddings.npy` and `faiss_exact.index` must come from the same Part 2 run under `runs/retrieval/<split>/hybrid/`. Training freezes that split's item tower. It creates up to five examples per shopper from distinct purchases strictly before the cutoff. Each example uses up to five earlier items to predict the next distinct item.

@@ -1,0 +1,6 @@
+# Keyword arguments for UnifiedRecommender.from_artifacts.
+# The caller selects the artifact split. Use synthetic artifacts for the public demo.
+tower_kind: hybrid
+index_type: hnsw
+hnsw_ef_search: 1024
+top_k: 200

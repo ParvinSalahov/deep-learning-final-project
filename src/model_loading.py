@@ -5,8 +5,12 @@ from pathlib import Path
 
 import torch
 
-from item_tower import build_item_tower
-from shopper_tower import ShopperTower
+if __package__:
+    from .item_tower import build_item_tower
+    from .shopper_tower import ShopperTower
+else:
+    from item_tower import build_item_tower
+    from shopper_tower import ShopperTower
 
 
 def checkpoint_sha256(path: Path) -> str:
