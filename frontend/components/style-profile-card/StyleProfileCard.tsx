@@ -20,7 +20,7 @@ export function StyleProfileCard({
         </p>
       </div>
       <button className="control" onClick={onEdit}>
-        <SlidersHorizontal size={17} />
+        <SlidersHorizontal size={16} />
         Edit preferences
       </button>
     </div>

@@ -79,7 +79,7 @@ export default function Lab() {
         <div className="controls">
           <label className="control sorting">
             {persona}
-            <ChevronDown size={17} />
+            <ChevronDown size={16} />
             <select
               aria-label="Shopper profile"
               value={persona}

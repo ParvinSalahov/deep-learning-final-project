@@ -43,9 +43,9 @@ export function RankingColumn({
                       }
                     >
                       {delta > 0 ? (
-                        <ArrowUp size={14} />
+                        <ArrowUp size={16} />
                       ) : (
-                        <ArrowDown size={14} />
+                        <ArrowDown size={16} />
                       )}
                       {Math.abs(delta)}
                     </span>

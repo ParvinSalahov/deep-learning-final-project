@@ -23,7 +23,7 @@ export function FavoriteButton({
       className={full ? "primary save" : "heart"}
       onClick={() => save({ favorites: toggle(profile.favorites, product.id) })}
     >
-      <Heart size={full ? 20 : 18} fill={saved ? "currentColor" : "none"} />
+      <Heart size={18} fill={saved ? "currentColor" : "none"} />
       {full && (saved ? "Saved to favorites" : "Save to favorites")}
     </button>
   );

@@ -54,7 +54,7 @@ function Feed() {
         <ProductGrid items={items} />
       ) : (
         <div className="empty">
-          <Heart size={32} />
+          <Heart size={24} />
           <h2>Your favorites are empty</h2>
           <p>Tap the heart on a piece to save it here.</p>
           <Link className="primary" href="/">

@@ -98,7 +98,7 @@ function Preferences({
             close();
           }}
         >
-          Save preferences <Check size={17} />
+          Save preferences <Check size={16} />
         </button>
       </div>
     </Modal>
@@ -119,7 +119,7 @@ function SearchBox({ close }: { close: () => void }) {
         <Search size={18} />
         <input
           autoFocus
-          placeholder="Search pieces, colors, styles…"
+          placeholder="Search pieces, colors, styles"
           aria-label="Search products"
           type="search"
           value={query}

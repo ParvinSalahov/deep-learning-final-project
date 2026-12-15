@@ -11,9 +11,9 @@ export function Breadcrumbs({
   return (
     <div className="crumbs">
       <Link href="/">Shop</Link>
-      <ChevronRight size={15} />
+      <ChevronRight size={16} />
       {category}
-      <ChevronRight size={15} />
+      <ChevronRight size={16} />
       {name}
     </div>
   );

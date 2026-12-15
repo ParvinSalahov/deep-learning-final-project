@@ -43,7 +43,7 @@ export function ShopToolbar({
         </div>
         <div className="controls">
           <button className="control" onClick={onOpenFilters}>
-            <SlidersHorizontal size={17} />
+            <SlidersHorizontal size={16} />
             Filters{count > 0 && " (" + count + ")"}
           </button>
           <label className="control sorting">
@@ -68,7 +68,7 @@ export function ShopToolbar({
             {[...filters.colors, ...filters.styles].join(", ")}
           </span>
           <button onClick={onClearFilters}>
-            Clear filters <X size={14} />
+            Clear filters <X size={16} />
           </button>
         </div>
       )}
