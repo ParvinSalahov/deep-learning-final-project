@@ -9,6 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/playfair-display": "^5.3.1",
+    "lucide-react": "^1.92.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
