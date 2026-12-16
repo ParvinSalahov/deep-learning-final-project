@@ -1,5 +1,7 @@
 # Part 1: data splits, popularity baseline and item tower
 
+This page covers the H&M experiments. The public site's data and database are in [part1_demo.md](part1_demo.md), and the text for the paper is in [part1_paper.md](../report/part1_paper.md).
+
 **Use the hybrid tower.** Its top 200 contain 23% of what shoppers go on to buy, against 18% for the popularity baseline. It can also recommend products that nobody has bought yet, which the item-ID tower can't.
 
 ## Results

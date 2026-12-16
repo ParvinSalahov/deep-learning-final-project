@@ -1,0 +1,27 @@
+# The demo's counterpart of configs/contract.yaml. Scripts started from demo/ read this one.
+
+embed_dim: 128    # item and shopper vectors, L2-normalized
+max_seq_len: 20   # most recent purchases kept per shopper
+
+# Item index: 0 is padding, products are 1..N in article_id order.
+
+# Each split predicts the 7 days that start on its cutoff date and uses only purchases
+# made before that date. The invented purchases run from 1 June to 29 November 2026.
+cutoffs:
+  rerank_train: "2026-11-09"
+  validation: "2026-11-16"
+  test: "2026-11-23"
+
+train_weeks: 4
+
+raw_dir: "data/raw"
+processed_dir: "data/processed"
+
+# Where the model keeps each field that the site shows. The model service needs this to
+# turn a shopper's choices into `selected_styles`. Minimal and Black become
+#   {"section_no": ["Minimal"], "colour_group_code": ["Black"]}
+site_fields:
+  category: product_group_name
+  type: product_type_no
+  style: section_no
+  color: colour_group_code

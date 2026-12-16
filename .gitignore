@@ -47,3 +47,7 @@ runs/
 *.index
 *.npz
 *.npy
+
+# Demo shop: src/build_demo.py writes these again
+demo/data/
+.wrangler/
