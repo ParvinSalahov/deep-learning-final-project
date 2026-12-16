@@ -1,0 +1,12 @@
+{
+  "articles.csv": "0b8a6d24148be982",
+  "customers.csv": "6d9194ad65ab3cf2",
+  "favorites.csv": "da461c4f9a3dcfff",
+  "preferences.csv": "34d702eeedeec0e8",
+  "transactions_train.csv": "6898d4e8c913b508",
+  "item_mapping": "a79b0bcc1fe252f3",
+  "item_features": "644441380dcb147a",
+  "rerank_train": "d44f28bbb7cce01e",
+  "validation": "639b58e73cd56e0d",
+  "test": "55f62abd1f3ac7ee"
+}

@@ -1,0 +1,357 @@
+# What the demo shop sells and who shops there. src/demo_data.py turns this file into
+# products, shoppers and purchases. The same file always gives the same data.
+#
+# Categories, styles, colors and shapes match the storefront in frontend/app/catalog.ts.
+
+seed: 12
+shoppers: 20000
+first_day: "2026-06-01"   # a Monday; new products arrive on Mondays
+weeks: 26
+
+# How the site draws each color is up to the site. The model only needs to know how
+# colors relate to each other. `appeal` is how well a color sells on average.
+colors:
+  Ivory:     {family: White, tone: Light, appeal: 1.2}
+  Burgundy:  {family: Red, tone: Dark, appeal: 0.9}
+  Camel:     {family: Brown, tone: Medium, appeal: 1.0}
+  Sage:      {family: Green, tone: Medium, appeal: 0.8}
+  Black:     {family: Black, tone: Dark, appeal: 1.5}
+  Blue:      {family: Blue, tone: Medium, appeal: 1.1}
+  Rose:      {family: Pink, tone: Light, appeal: 0.8}
+  Chocolate: {family: Brown, tone: Dark, appeal: 0.9}
+
+# `share` is the part of shoppers who like this style best. The last sentence of each
+# product description comes from `closings`.
+styles:
+  Minimal:
+    share: 0.21
+    closings:
+      - Clean lines and nothing extra.
+      - Quiet enough to wear with everything.
+      - A simple shape, made to be worn on repeat.
+      - Pared back, with the focus on proportion.
+  Classic:
+    share: 0.23
+    closings:
+      - A familiar shape that outlasts the season.
+      - Made to sit next to the pieces you already own.
+      - Timeless proportions with a polished finish.
+      - An everyday staple with a traditional touch.
+  Romantic:
+    share: 0.18
+    closings:
+      - Made for long dinners and slow evenings.
+      - A delicate finish that softens any outfit.
+      - Pretty without trying too hard.
+      - A gentle take on a wardrobe basic.
+  Casual:
+    share: 0.24
+    closings:
+      - Easy to reach for on slow weekends.
+      - Comfortable from the first wear.
+      - Made for walks, errands and long lunches.
+      - Relaxed enough for every day.
+  Tailored:
+    share: 0.14
+    closings:
+      - Sharp enough for the office, easy enough for after.
+      - Precise finishing that holds its shape all day.
+      - Works from the first meeting to a late dinner.
+      - A structured piece that pulls an outfit together.
+
+# Cuts and fabrics lean toward some styles. A design takes one that both of them suit.
+cuts:
+  Oversized: [Casual, Minimal]
+  Relaxed: [Casual, Minimal, Classic]
+  Slouchy: [Casual, Romantic]
+  Cropped: [Casual, Romantic]
+  Fitted: [Classic, Tailored, Romantic]
+  Slim: [Minimal, Tailored]
+  Boxy: [Minimal, Casual]
+  Longline: [Minimal, Tailored, Romantic]
+  Straight: [Classic, Minimal, Tailored]
+  Wide-Leg: [Tailored, Casual, Romantic]
+  Straight-Leg: [Classic, Minimal]
+  Tapered: [Tailored, Classic]
+  Pleated: [Tailored, Romantic, Classic]
+  A-Line: [Classic, Romantic, Casual]
+  Flared: [Romantic, Casual]
+  Gathered: [Romantic, Casual]
+  Paneled: [Tailored, Minimal]
+  Wrap: [Romantic, Classic, Casual]
+  Slip: [Romantic, Minimal]
+  Draped: [Romantic, Minimal]
+  Belted: [Classic, Tailored, Romantic]
+  Curved: [Minimal, Romantic]
+  Compact: [Minimal, Classic, Tailored]
+  Structured: [Tailored, Classic]
+  Soft: [Casual, Romantic]
+  Chunky: [Casual, Classic]
+  Square-Toe: [Minimal, Tailored]
+  Round-Toe: [Classic, Casual]
+  Almond-Toe: [Romantic, Classic, Tailored]
+
+# `price` multiplies the base price of the product type. `season` decides when it sells best.
+fabrics:
+  Merino:        {text: merino wool, group: Wool, price: 1.2, season: cold, styles: [Classic, Tailored, Minimal]}
+  Cable Knit:    {text: wool and cotton blend, group: Wool, price: 1.1, season: cold, styles: [Classic, Casual]}
+  Mohair:        {text: brushed mohair blend, group: Wool, price: 1.3, season: cold, styles: [Romantic, Casual]}
+  Cashmere:      {text: cashmere blend, group: Wool, price: 1.7, season: cold, styles: [Minimal, Classic]}
+  Wool:          {text: wool twill, group: Wool, price: 1.35, season: cold, styles: [Tailored, Classic, Minimal]}
+  Tweed:         {text: wool-blend tweed, group: Wool, price: 1.4, season: cold, styles: [Classic, Tailored, Romantic]}
+  Ribbed Cotton: {text: ribbed cotton, group: Cotton, price: 0.9, season: any, styles: [Casual, Minimal, Tailored]}
+  Pointelle:     {text: pointelle cotton, group: Cotton, price: 1.0, season: warm, styles: [Romantic]}
+  Brushed Cotton: {text: brushed cotton, group: Cotton, price: 0.95, season: any, styles: [Casual, Romantic, Minimal]}
+  Cotton:        {text: cotton jersey, group: Cotton, price: 0.9, season: any, styles: [Casual, Classic, Minimal]}
+  Slub Cotton:   {text: slub cotton, group: Cotton, price: 0.95, season: warm, styles: [Casual, Romantic]}
+  Poplin:        {text: cotton poplin, group: Cotton, price: 1.0, season: any, styles: [Tailored, Classic, Minimal]}
+  Oxford:        {text: cotton oxford, group: Cotton, price: 1.05, season: any, styles: [Classic, Casual, Tailored]}
+  Flannel:       {text: brushed cotton flannel, group: Cotton, price: 1.0, season: cold, styles: [Casual, Classic]}
+  Corduroy:      {text: cotton corduroy, group: Cotton, price: 1.05, season: cold, styles: [Casual, Classic]}
+  Gabardine:     {text: cotton gabardine, group: Cotton, price: 1.1, season: any, styles: [Classic, Tailored]}
+  Canvas:        {text: cotton canvas, group: Cotton, price: 0.85, season: warm, styles: [Casual, Minimal]}
+  Waxed Cotton:  {text: waxed cotton, group: Cotton, price: 1.15, season: cold, styles: [Casual, Classic]}
+  Linen:         {text: washed linen, group: Linen, price: 1.15, season: warm, styles: [Casual, Minimal, Tailored]}
+  Satin:         {text: viscose satin, group: "Satin, silk and velvet", price: 1.2, season: any, styles: [Romantic, Minimal]}
+  Silk:          {text: silk blend, group: "Satin, silk and velvet", price: 1.6, season: any, styles: [Romantic, Minimal, Classic]}
+  Velvet:        {text: cotton velvet, group: "Satin, silk and velvet", price: 1.3, season: cold, styles: [Romantic, Tailored]}
+  Crepe:         {text: recycled crepe, group: Viscose and crepe, price: 1.0, season: any, styles: [Romantic, Tailored, Minimal]}
+  Viscose:       {text: viscose twill, group: Viscose and crepe, price: 0.95, season: any, styles: [Minimal, Tailored, Casual]}
+  Modal:         {text: modal jersey, group: Viscose and crepe, price: 1.0, season: any, styles: [Minimal, Romantic]}
+  Denim:         {text: lightweight cotton denim, group: Denim, price: 0.95, season: any, styles: [Casual, Classic]}
+  Rigid:         {text: rigid cotton denim, group: Denim, price: 1.0, season: any, styles: [Classic, Minimal]}
+  Stretch:       {text: stretch cotton denim, group: Denim, price: 0.95, season: any, styles: [Casual, Tailored, Romantic]}
+  Washed:        {text: washed cotton denim, group: Denim, price: 1.0, season: warm, styles: [Casual, Romantic]}
+  Lightweight:   {text: lightweight cotton denim, group: Denim, price: 0.95, season: warm, styles: [Casual, Classic, Romantic]}
+  Recycled:      {text: recycled cotton denim, group: Denim, price: 1.05, season: any, styles: [Minimal, Casual, Classic]}
+  Selvedge:      {text: selvedge denim, group: Denim, price: 1.35, season: any, styles: [Classic, Minimal, Tailored]}
+  Leather:       {text: smooth leather, group: Leather, price: 1.2, season: any, styles: [Minimal, Tailored, Classic]}
+  Grained Leather: {text: grained leather, group: Leather, price: 1.25, season: any, styles: [Classic, Casual, Tailored]}
+  Suede:         {text: soft suede, group: Leather, price: 1.15, season: cold, styles: [Casual, Romantic, Classic]}
+  Patent:        {text: patent leather, group: Leather, price: 1.2, season: any, styles: [Tailored, Romantic, Minimal]}
+  Raffia:        {text: hand-woven raffia, group: Raffia, price: 0.9, season: warm, styles: [Casual, Romantic]}
+
+# `name` and `text` build the product name and the first sentence of its description.
+# The shop carries `designs` products of each type. No two share both cut and fabric,
+# and each one comes in 3 to 5 colors. `details` lists features and the styles they suit.
+types:
+  Sweater:
+    category: Tops
+    shape: knit
+    department: Knitwear
+    price: 75
+    designs: 36
+    name: "{cut} {fabric} Sweater"
+    text: crew-neck sweater
+    cuts: [Oversized, Relaxed, Slouchy, Cropped, Fitted, Boxy, Longline, Straight]
+    fabrics: [Merino, Cable Knit, Mohair, Cashmere, Ribbed Cotton, Pointelle, Brushed Cotton]
+    details:
+      deep ribbed cuffs and dropped shoulders: [Casual, Minimal]
+      braided panels and a ribbed collar: [Classic, Casual]
+      a neat ribbed collar and hem: [Classic, Tailored, Minimal]
+      saddle shoulders and narrow cuffs: [Tailored, Minimal]
+      gathered sleeves and a soft neckline: [Romantic]
+      tiny openwork stitches across the yoke: [Romantic]
+  Cardigan:
+    category: Tops
+    shape: cardigan
+    department: Knitwear
+    price: 85
+    designs: 30
+    name: "{cut} {fabric} Cardigan"
+    text: V-neck cardigan
+    cuts: [Oversized, Relaxed, Cropped, Fitted, Boxy, Longline, Straight]
+    fabrics: [Merino, Cable Knit, Mohair, Cashmere, Ribbed Cotton, Pointelle]
+    details:
+      tonal buttons and ribbed edges: [Classic, Minimal, Tailored]
+      patch pockets and a wide rib: [Casual, Classic]
+      soft shoulders and a loose sleeve: [Casual, Minimal]
+      slim sleeves and covered buttons: [Tailored, Romantic]
+      pearl-effect buttons and a scalloped edge: [Romantic]
+  Shirt:
+    category: Tops
+    shape: shirt
+    department: Shirts and tees
+    price: 65
+    designs: 42
+    name: "{cut} {fabric} Shirt"
+    text: button-up shirt
+    cuts: [Oversized, Relaxed, Cropped, Fitted, Slim, Boxy, Longline, Straight]
+    fabrics: [Poplin, Oxford, Linen, Satin, Silk, Flannel, Viscose]
+    details:
+      a crisp point collar and button cuffs: [Tailored, Classic]
+      a chest pocket and a curved hem: [Casual, Classic]
+      a hidden button placket: [Minimal, Tailored]
+      a clean collar and narrow cuffs: [Minimal, Classic]
+      a back pleat and turned-up sleeves: [Casual]
+      gathered shoulders and a soft collar: [Romantic]
+      covered buttons and a draped yoke: [Romantic]
+  T-shirt:
+    category: Tops
+    shape: tee
+    department: Shirts and tees
+    price: 35
+    designs: 34
+    name: "{cut} {fabric} Tee"
+    text: short-sleeve tee
+    cuts: [Oversized, Relaxed, Cropped, Fitted, Slim, Boxy, Straight]
+    fabrics: [Cotton, Ribbed Cotton, Slub Cotton, Modal, Linen, Merino, Silk]
+    details:
+      a round neckline and double-stitched hems: [Casual, Classic]
+      a narrow neckband and clean seams: [Minimal, Tailored]
+      a firm collar and neat sleeves: [Tailored, Classic]
+      a loose sleeve and a washed finish: [Casual, Minimal]
+      a wide neckline and gathered sleeves: [Romantic]
+      a lettuce-edge hem: [Romantic, Casual]
+  Jeans:
+    category: Bottoms
+    shape: jeans
+    department: Denim
+    price: 90
+    designs: 24
+    colors: [Blue, Black, Ivory, Chocolate, Sage]
+    name: "{fabric} {cut} Jeans"
+    text: five-pocket jeans
+    plural: true
+    cuts: [Relaxed, Slouchy, Slim, Wide-Leg, Straight-Leg, Tapered, Cropped, Flared]
+    fabrics: [Rigid, Stretch, Washed, Lightweight, Recycled, Selvedge]
+    details:
+      a high rise and an ankle-length hem: [Classic, Minimal, Casual]
+      a clean waistband and tonal stitching: [Minimal, Tailored, Classic]
+      pressed front seams: [Tailored]
+      a worn-in finish and soft edges: [Casual]
+      embroidered back pockets: [Romantic]
+  Trousers:
+    category: Bottoms
+    shape: pants
+    department: Trousers and skirts
+    price: 90
+    designs: 38
+    name: "{cut} {fabric} Trousers"
+    text: high-waisted trousers
+    plural: true
+    cuts: [Relaxed, Slouchy, Slim, Wide-Leg, Straight-Leg, Tapered, Cropped]
+    fabrics: [Wool, Crepe, Viscose, Linen, Corduroy, Satin, Tweed]
+    details:
+      pressed creases and a slim waistband: [Tailored, Classic]
+      side pockets and a hook closure: [Minimal, Classic, Tailored]
+      a hidden zip and a smooth front: [Minimal]
+      a drawstring waist and patch pockets: [Casual]
+      belt loops and a soft lining: [Casual, Classic]
+      a tie waist and a fluid hem: [Romantic]
+  Skirt:
+    category: Bottoms
+    shape: skirt
+    department: Trousers and skirts
+    price: 80
+    designs: 38
+    name: "{cut} {fabric} Midi Skirt"
+    text: midi skirt
+    cuts: [Pleated, A-Line, Flared, Gathered, Paneled, Wrap, Straight]
+    fabrics: [Satin, Crepe, Wool, Linen, Denim, Viscose, Velvet, Tweed]
+    details:
+      a fitted waistband and a hidden zip: [Minimal, Classic, Tailored]
+      a wide waistband and deep pockets: [Casual, Tailored]
+      topstitched seams and side pockets: [Casual, Classic]
+      a smooth waistband and clean edges: [Minimal]
+      a lace-trimmed hem: [Romantic]
+      a ribbon tie at the waist: [Romantic]
+  Dress:
+    category: Dresses
+    shape: dress
+    department: Dresses
+    price: 110
+    designs: 64
+    name: "{fabric} {cut} Dress"
+    text: midi dress
+    cuts: [Slip, Draped, Wrap, A-Line, Flared, Fitted, Belted, Gathered, Straight, Pleated]
+    fabrics: [Satin, Silk, Crepe, Linen, Viscose, Poplin, Velvet, Denim, Modal]
+    details:
+      a clean square neckline: [Minimal, Tailored, Classic]
+      a smooth back and slim straps: [Minimal]
+      a lined bodice and side pockets: [Casual, Classic]
+      buttons down the front: [Casual, Classic]
+      a firm waist seam and a neat back zip: [Tailored]
+      a soft cowl neckline: [Romantic, Minimal]
+      a ruffled hem: [Romantic]
+      adjustable straps and an easy hem: [Casual]
+  Blazer:
+    category: Outerwear
+    shape: blazer
+    department: Tailoring
+    price: 140
+    designs: 38
+    name: "{cut} {fabric} Blazer"
+    text: single-breasted blazer
+    cuts: [Oversized, Relaxed, Cropped, Fitted, Slim, Boxy, Longline, Straight]
+    fabrics: [Wool, Linen, Tweed, Velvet, Crepe, Corduroy, Viscose]
+    details:
+      notched lapels and flap pockets: [Classic, Tailored]
+      padded shoulders and horn-effect buttons: [Tailored, Classic]
+      a single covered button: [Minimal, Romantic]
+      soft shoulders and an unlined back: [Casual, Minimal]
+      patch pockets and turned-up cuffs: [Casual]
+      satin-faced lapels: [Romantic]
+  Coat:
+    category: Outerwear
+    shape: coat
+    department: Coats
+    price: 175
+    designs: 30
+    name: "{cut} {fabric} Trench Coat"
+    text: trench coat
+    cuts: [Belted, Oversized, Relaxed, Fitted, Longline, Straight]
+    fabrics: [Gabardine, Wool, Cashmere, Canvas, Waxed Cotton, Tweed, Velvet]
+    details:
+      a storm flap and buttoned cuffs: [Classic, Tailored]
+      a hidden placket and deep side pockets: [Minimal, Tailored]
+      raglan sleeves and a cotton lining: [Casual, Minimal]
+      a detachable hood and large pockets: [Casual]
+      wide lapels and a checked lining: [Classic, Casual]
+      a gathered back and covered buttons: [Romantic]
+      a tie waist and a swinging hem: [Romantic]
+  Bag:
+    category: Accessories
+    shape: bag
+    department: Bags
+    price: 110
+    designs: 34
+    name: "{cut} {fabric} Shoulder Bag"
+    text: shoulder bag
+    cuts: [Curved, Compact, Structured, Slouchy, Soft, Oversized, Slim]
+    fabrics: [Leather, Grained Leather, Suede, Patent, Raffia, Canvas, Velvet]
+    details:
+      a zip opening and a lined pocket: [Classic, Casual, Minimal]
+      an adjustable strap and a magnetic flap: [Minimal, Tailored, Classic]
+      edge stitching and a firm base: [Tailored, Classic]
+      a wide strap and an outer pocket: [Casual]
+      a knotted strap: [Romantic, Casual]
+      a slim chain strap: [Romantic]
+  Loafers:
+    category: Accessories
+    shape: shoe
+    department: Shoes
+    price: 105
+    designs: 26
+    name: "{cut} {fabric} Loafers"
+    text: slip-on loafers
+    plural: true
+    cuts: [Slim, Chunky, Soft, Square-Toe, Round-Toe, Almond-Toe]
+    fabrics: [Leather, Grained Leather, Suede, Patent, Velvet, Canvas]
+    details:
+      a penny strap and a low stacked heel: [Classic, Tailored]
+      a smooth upper and hidden seams: [Minimal, Tailored]
+      a cushioned insole and a rubber sole: [Casual, Minimal]
+      a stitched apron and a padded collar: [Casual, Classic]
+      a small bow at the front: [Romantic]
+      a polished metal trim: [Tailored, Romantic]
+
+# Ready-made shoppers for the storefront and the Recommendation Lab. They shop like everyone
+# else in the data, so the models know their kind of taste. `purchases` all fall before the
+# test week. A guest needs no entry here.
+demo_shoppers:
+  Classic neutrals: {styles: [Classic], colors: [Ivory, Camel], purchases: 14, favorites: 4}
+  Evening wear: {styles: [Romantic], colors: [Burgundy, Black], purchases: 12, favorites: 3}
+  Relaxed weekend: {styles: [Casual], colors: [Blue, Sage], purchases: 9, favorites: 3}
+  First order: {styles: [Tailored], colors: [Black], purchases: 1, favorites: 1}
+  Just browsing: {styles: [Minimal], colors: [Black, Ivory], purchases: 0, favorites: 3}

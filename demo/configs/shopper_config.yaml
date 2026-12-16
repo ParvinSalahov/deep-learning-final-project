@@ -1,0 +1,26 @@
+# Settings for src/train.py on the demo data. The demo has about 35,000 training pairs per
+# split instead of a million, so it needs smaller batches and more epochs than configs/
+# shopper_config.yaml to take enough steps. Chosen on the validation week.
+
+data:
+  processed_dir: "data/processed"
+
+model:
+  item_tower_kind: "hybrid"
+  embed_dim: 128
+  hidden_dim: 128
+  dropout: 0.1
+  pooling: "attention"
+
+training:
+  batch_size: 1024
+  lr: 0.002
+  epochs: 9
+  temperature: 0.07
+
+retrieval:
+  top_k: 200
+  nlist: 20
+  nprobe: 10
+  hnsw_m: 32
+  hnsw_ef_search: 128

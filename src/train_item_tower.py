@@ -116,7 +116,7 @@ def recommend(item_tower, shopper_tower, rows: dict, num_items: int, k: int = 20
     index = FaissRetriever(shopper_tower.embed_dim, "flat")
     index.build(item_vectors(item_tower, num_items)[candidates])
     shoppers = encode_all_shoppers(shopper_tower, item_tower, rows["seq_matrix"], rows["age_norm"], rows["status_idx"], DEVICE)
-    _, found, _ = index.search(shoppers, k)
+    _, found, _ = index.search(shoppers, min(k, len(candidates)))
     return candidates[found]
 
 

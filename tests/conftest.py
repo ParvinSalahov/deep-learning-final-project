@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from build_demo import DEMO, build_data
+from demo_data import load_shop
 from prepare_data import METADATA, load_contract, prepare
 
 CUTOFFS = {"validation": "2020-09-09", "test": "2020-09-16"}
@@ -47,3 +49,14 @@ def tiny(tmp_path_factory):
     prepare(contract)
     purchases["item"] = np.searchsorted(article_ids, purchases["article_id"].astype(int)) + 1
     return {"raw": raw, "processed": processed, "purchases": purchases, "article_ids": article_ids, "customers": customer_ids, "contract": contract}
+
+
+@pytest.fixture(scope="session")
+def demo(tmp_path_factory):
+    """The real shop with 600 shoppers instead of 20,000."""
+    folder = tmp_path_factory.mktemp("demo")
+    shop = {**load_shop(DEMO / "configs/shop.yaml"), "shoppers": 600}
+    contract = {**load_contract(DEMO / "configs/contract.yaml"), "raw_dir": folder / "raw", "processed_dir": folder / "processed"}
+    build_data(shop, contract)
+    tables = {path.stem: pd.read_csv(path) for path in (folder / "raw").glob("*.csv")}
+    return {"shop": shop, "contract": contract, **tables}

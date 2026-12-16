@@ -1,0 +1,12 @@
+# Settings for src/train_item_tower.py and src/compare_item_towers.py on the demo data.
+
+item_tower:
+  field_dim: 32      # size of each metadata field's embedding
+  hidden_dim: 256
+  dropout: 0.1
+
+training:
+  batch_size: 1024
+  lr: 0.002
+  temperature: 0.07
+  epochs: {id: 4, metadata: 12, hybrid: 8}   # best on the demo's validation week

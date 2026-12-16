@@ -1,0 +1,16 @@
+// Creates and fills the demo database. The storefront's Worker can copy the d1_databases
+// block into its own config and point migrations_dir at this folder's migrations.
+{
+  "name": "fashion-demo",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fashion-demo",
+      // Any ID works on your own computer. For the real database, run
+      // `npx wrangler d1 create fashion-demo` and paste the ID it prints.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
