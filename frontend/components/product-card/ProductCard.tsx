@@ -6,9 +6,9 @@ import { Garment } from "@/components/garment/Garment";
 export function ProductCard({ product }: { product: Product }) {
   return (
     <article className="card">
-      <Link href={"/products/" + product.id}>
+      <Link href={"/products?id=" + product.id}>
         <Garment product={product} />
-        {product.popularity >= 94 && <span className="badge">Trending</span>}
+        {product.trending_rank <= 24 && <span className="badge">Trending</span>}
         <div className="card-info">
           <h3>{product.name}</h3>
           <span>${product.price}</span>

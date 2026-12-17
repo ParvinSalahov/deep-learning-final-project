@@ -3,22 +3,24 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Heart } from "lucide-react";
-import { catalog, rank, trending } from "../catalog";
+import { resolveItems, useResult, type Ranking } from "../api";
 import { useShop } from "../store";
 import { ProductGrid } from "@/components/product-grid/ProductGrid";
 import { StyleProfileCard } from "@/components/style-profile-card/StyleProfileCard";
 
 function Feed() {
-  const { profile, edit } = useShop();
+  const { profile, edit, catalog, revision } = useShop();
   const saved = useSearchParams().get("tab") === "favorites";
   const favorites = catalog.filter((p) => profile.favorites.includes(p.id));
   const tags = [...profile.styles, ...profile.colors];
-  const personal = tags.length > 0 || favorites.length > 0;
+  const result = useResult<Ranking>(saved ? "" : "recommend", revision);
   const items = saved
     ? favorites
-    : personal
-      ? rank(profile).reranked
-      : trending;
+    : result?.data
+      ? resolveItems(catalog, result.data.product_ids)
+      : [...catalog]
+          .sort((a, b) => a.trending_rank - b.trending_rank)
+          .slice(0, 12);
   return (
     <>
       <div className="intro">
@@ -45,9 +47,13 @@ function Feed() {
       </div>
       {!saved && (
         <p className="source">
-          {personal
-            ? "Based on your favorites and style preferences"
-            : "Trending pieces to get you started"}
+          {result?.error
+            ? "Personalization unavailable. Showing popular pieces."
+            : !result
+              ? "Finding your recommendations…"
+              : !result.data?.fallback
+                ? "Based on your favorites and style preferences"
+                : "Trending pieces to get you started"}
         </p>
       )}
       {items.length ? (

@@ -27,7 +27,7 @@ export function RankingColumn({
           const delta = baseline.indexOf(p) - index;
           return (
             <li key={p.id}>
-              <Link href={"/products/" + p.id}>
+              <Link href={"/products?id=" + p.id}>
                 <span className="number">{index + 1}</span>
                 <Garment product={p} />
                 <span>
@@ -35,7 +35,7 @@ export function RankingColumn({
                   <small>${p.price}</small>
                 </span>
                 {showDelta &&
-                  (delta ? (
+                  (baseline.indexOf(p) < 0 ? <small>New</small> : delta ? (
                     <span
                       className={delta > 0 ? "up" : "down"}
                       aria-label={

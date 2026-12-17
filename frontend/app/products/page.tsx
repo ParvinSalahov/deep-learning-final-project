@@ -1,29 +1,42 @@
+"use client";
+import { Suspense, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { useShop } from "../store";
+import { api, resolveItems, useResult, type Ranking } from "../api";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+
 import { Plus } from "lucide-react";
-import { catalog, palette, similar } from "../../catalog";
+import { palette } from "../catalog";
 import { Breadcrumbs } from "@/components/breadcrumbs/Breadcrumbs";
 import { FavoriteButton } from "@/components/favorite-button/FavoriteButton";
 import { Garment } from "@/components/garment/Garment";
 import { ProductGrid } from "@/components/product-grid/ProductGrid";
 
-type Props = { params: Promise<{ id: string }> };
-
-export function generateStaticParams() {
-  return catalog.map(({ id }) => ({ id }));
+export default function ProductPage() {
+  return (
+    <Suspense fallback={<p>Loading piece…</p>}>
+      <Details />
+    </Suspense>
+  );
 }
 
-async function getProduct({ params }: Props) {
-  const { id } = await params;
-  return catalog.find((p) => p.id === id) ?? notFound();
-}
-
-export async function generateMetadata(props: Props) {
-  return { title: (await getProduct(props)).name };
-}
-
-export default async function Details(props: Props) {
-  const item = await getProduct(props);
+function Details() {
+  const id = useSearchParams().get("id");
+  const { catalog } = useShop();
+  const item = catalog.find((p) => p.id === id);
+  const result = useResult<Ranking>(item ? "similar/" + id : "");
+  useEffect(() => {
+    if (item) {
+      document.title = item.name + " · ÉLAN";
+      void api("view", { id: item.id }).catch(() => {});
+    }
+  }, [item]);
+  if (!item)
+    return (
+      <p>
+        Piece unavailable. <Link href="/">Return to shop</Link>
+      </p>
+    );
   return (
     <>
       <Breadcrumbs category={item.category} name={item.name} />
@@ -65,7 +78,11 @@ export default async function Details(props: Props) {
         </div>
       </div>
       <h2 className="similar">Similar items</h2>
-      <ProductGrid items={similar(item)} />
+      {result?.data ? (
+        <ProductGrid items={resolveItems(catalog, result.data.product_ids)} />
+      ) : (
+        <p>{result?.error || "Finding similar pieces…"}</p>
+      )}
     </>
   );
 }

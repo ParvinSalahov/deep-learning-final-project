@@ -6,7 +6,7 @@ import {
   createContext,
   useContext,
   useState,
-  useSyncExternalStore,
+  useEffect,
   type ReactNode,
 } from "react";
 import {
@@ -17,56 +17,12 @@ import {
   UserRound,
   Menu,
 } from "lucide-react";
-import { catalog, colors, styles, emptyProfile, type Profile } from "./catalog";
+import { emptyProfile, type Profile, type Product } from "./catalog";
 import { Garment } from "@/components/garment/Garment";
 import { Modal } from "@/components/modal/Modal";
 import { StyleChoices } from "@/components/style-choices/StyleChoices";
 
-const key = "elan-shopper-v1";
-let current: Profile | undefined;
-const listeners = new Set<() => void>();
-
-function read() {
-  if (current) return current;
-  try {
-    const data = JSON.parse(localStorage.getItem(key) || "{}");
-    current = {
-      favorites: catalog
-        .filter((p) => data.favorites?.includes(p.id))
-        .map((p) => p.id),
-      colors: colors.filter((c) => data.colors?.includes(c)),
-      styles: styles.filter((s) => data.styles?.includes(s)),
-    };
-  } catch {
-    current = emptyProfile;
-  }
-  return current;
-}
-
-function subscribe(refresh: () => void) {
-  function reload(event: StorageEvent) {
-    if (event.key === key || event.key === null) {
-      current = undefined;
-      refresh();
-    }
-  }
-  window.addEventListener("storage", reload);
-  listeners.add(refresh);
-  return () => {
-    listeners.delete(refresh);
-    window.removeEventListener("storage", reload);
-  };
-}
-
-export function save(changes: Partial<Profile>) {
-  current = { ...read(), ...changes };
-  try {
-    localStorage.setItem(key, JSON.stringify(current));
-  } catch {
-    /* Continue with session state if storage is disabled. */
-  }
-  listeners.forEach((refresh) => refresh());
-}
+import { api } from "./api";
 
 export function toggle<T>(values: T[], item: T) {
   return values.includes(item)
@@ -74,7 +30,15 @@ export function toggle<T>(values: T[], item: T) {
     : [...values, item];
 }
 
-const Context = createContext({ profile: emptyProfile, edit: () => {} });
+const Context = createContext({
+  profile: emptyProfile,
+  catalog: [] as Product[],
+  personas: [] as string[],
+  edit: () => {},
+  revision: 0,
+  saving: false,
+  save: async (changes: Partial<Profile>): Promise<boolean> => Boolean(changes),
+});
 export const useShop = () => useContext(Context);
 
 function Preferences({
@@ -85,6 +49,7 @@ function Preferences({
   close: () => void;
 }) {
   const [draft, set] = useState(profile);
+  const { save, saving } = useShop();
   return (
     <Modal title="Style preferences" close={close}>
       <p>Choose your favorite styles and colors to personalize For You.</p>
@@ -93,9 +58,10 @@ function Preferences({
         <button onClick={() => set(emptyProfile)}>Clear all</button>
         <button
           className="primary"
-          onClick={() => {
-            save({ colors: draft.colors, styles: draft.styles });
-            close();
+          disabled={saving}
+          onClick={async () => {
+            if (await save({ colors: draft.colors, styles: draft.styles }))
+              close();
           }}
         >
           Save preferences <Check size={16} />
@@ -107,6 +73,7 @@ function Preferences({
 
 function SearchBox({ close }: { close: () => void }) {
   const [query, set] = useState("");
+  const { catalog } = useShop();
   const results = catalog.filter((p) =>
     [p.name, p.color, p.category, p.style, p.fabric]
       .join(" ")
@@ -130,8 +97,8 @@ function SearchBox({ close }: { close: () => void }) {
         {!results.length && (
           <p>No matches. Try a different color or category.</p>
         )}
-        {results.map((p) => (
-          <Link href={"/products/" + p.id} key={p.id} onClick={close}>
+        {results.slice(0, 60).map((p) => (
+          <Link href={"/products?id=" + p.id} key={p.id} onClick={close}>
             <Garment product={p} />
             <span>
               {p.name}
@@ -154,7 +121,48 @@ const links = [
 export function Store({ children }: { children: ReactNode }) {
   const segment = useSelectedLayoutSegment();
   const active = segment === "products" || !segment ? "/" : "/" + segment;
-  const profile = useSyncExternalStore(subscribe, read, () => emptyProfile);
+  const [profile, setProfile] = useState<Profile>(emptyProfile);
+  const [catalog, setCatalog] = useState<Product[]>([]);
+  const [personas, setPersonas] = useState<string[]>([]);
+  const [revision, bump] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    Promise.all([
+      api<Product[]>("catalog"),
+      api<Profile & { personas: string[] }>("profile"),
+    ])
+      .then(([items, shopper]) => {
+        setCatalog(items);
+        setProfile(shopper);
+        setPersonas(shopper.personas);
+      })
+      .catch(() => setError("Could not load the shop. Please refresh."));
+  }, []);
+
+  async function save(changes: Partial<Profile>) {
+    if (saving) return false;
+    setSaving(true);
+    setError("");
+    try {
+      if (changes.favorites) {
+        const id = [...changes.favorites, ...profile.favorites].find(
+          (id) =>
+            profile.favorites.includes(id) !== changes.favorites!.includes(id),
+        );
+        if (id)
+          await api("favorite", { id, saved: changes.favorites.includes(id) });
+      } else await api("preferences", changes);
+      setProfile({ ...profile, ...changes });
+      bump((n) => n + 1);
+      return true;
+    } catch {
+      setError("Changes could not be saved. Try again.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
   const [modal, setModal] = useState("");
   const close = () => setModal("");
   const edit = () => setModal("profile");
@@ -168,8 +176,12 @@ export function Store({ children }: { children: ReactNode }) {
       {title}
     </Link>
   ));
+  if (!catalog.length)
+    return <main className="empty">{error || "Loading the collection…"}</main>;
   return (
-    <Context.Provider value={{ profile, edit }}>
+    <Context.Provider
+      value={{ profile, edit, catalog, personas, save, saving, revision }}
+    >
       <header>
         <div className="wrap bar">
           <button
@@ -221,7 +233,10 @@ export function Store({ children }: { children: ReactNode }) {
           </div>
         </Modal>
       )}
-      <main className="wrap">{children}</main>
+      <main className="wrap">
+        {error && <p role="alert">{error}</p>}
+        {children}
+      </main>
       <footer className="wrap row">
         <span>ÉLAN · Demo collection</span>
         <Link href="/lab">
