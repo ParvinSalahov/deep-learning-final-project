@@ -1,54 +1,50 @@
-import os
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 
-os.environ["INFERENCE_API_KEY"] = "test-key"
+from src.api.app import app
+from test_inference import recommender  # shared tiny PyTorch/FAISS fixture
+from reranker import Reranker
 
-from src.api.app import app, STATE
 
-@pytest.fixture(autouse=True)
-def mock_bundle():
-    import faiss, numpy as np
-    rng = np.random.default_rng(0)
-    embs = rng.normal(size=(51, 128)).astype(np.float32)
-    faiss.normalize_L2(embs)
-    embs[0] = 0
-    idx = faiss.IndexFlatIP(128)
-    idx.add(embs)
-    STATE.update({
-        "ready": True,
-        "version": "test-v1",
-        "index": idx,
-        "product_ids": ["0"] + [f"P{i:03d}" for i in range(1, 51)],
-        "id_to_idx": {f"P{i:03d}": i for i in range(1, 51)},
-        "item_embeddings": embs,
-        "popular_ids": [f"P{i:03d}" for i in range(1, 21)],
-    })
+@pytest.fixture()
+def client(monkeypatch, recommender):
+    monkeypatch.setenv("INFERENCE_API_KEY", "test-key")
+    recommender.reranker = Reranker([0, 0, 0], [1, 1, 1]).eval()
+    app.state.model = recommender
+    app.state.version = "tiny"
+    return TestClient(app, headers={"X-API-Key": "test-key"})
 
-client = TestClient(app)
-HEADERS = {"X-API-Key": "test-key"}
 
-def test_auth_required():
-    r = client.post("/recommend", json={})
-    assert r.status_code == 401
+def test_auth_required(client):
+    assert TestClient(app).post("/recommend", json={}).status_code == 401
 
-def test_guest_fallback():
-    r = client.post("/recommend", json={"top_k": 12}, headers=HEADERS)
-    assert r.status_code == 200
-    body = r.json()
-    assert len(body["product_ids"]) == 12
-    assert body["fallback"] is True
 
-def test_history_and_favorites():
-    r = client.post("/recommend", json={"history_ids": ["P001", "P002"], "favorite_ids": ["P003"], "top_k": 12}, headers=HEADERS)
-    assert r.status_code == 200
-    body = r.json()
-    assert len(body["product_ids"]) == 12
-    assert len(set(body["product_ids"])) == 12
-    assert body["fallback"] is False
+def test_guest_fallback(client):
+    body = client.post("/recommend", json={}).json()
+    assert body["fallback"] and body["method"] == "trending"
+    assert body["product_ids"]
 
-def test_similar_excludes_self():
-    r = client.get("/similar/P005?top_k=12", headers=HEADERS)
-    assert r.status_code == 200
-    assert "P005" not in r.json()["product_ids"]
-    assert len(r.json()["product_ids"]) == 12
+
+@pytest.mark.parametrize("signals,route", [
+    ({"history_ids": ["1001", "1002"]}, "shopper_tower"),
+    ({"favorite_ids": ["1003"]}, "preference_encoder"),
+])
+def test_neural_comparison(client, signals, route):
+    calls = []
+    app.state.model.reranker.register_forward_hook(lambda *args: calls.append(1))
+    result = client.post("/compare", json=signals).json()
+    assert result["route"] == route
+    assert calls == [1]
+    assert set(result["reranked"]["product_ids"]) == set(result["retrieval"]["product_ids"])
+    assert result["reranked"]["latency_ms"] > result["retrieval"]["latency_ms"]
+
+
+def test_similar_excludes_self(client):
+    result = client.get("/similar/1001?top_k=3").json()
+    assert "1001" not in result["product_ids"]
+    assert len(result["product_ids"]) == 3
+
+
+def test_unknown_product(client):
+    assert client.post("/recommend", json={"favorite_ids": ["123"]}).status_code == 422
+    assert client.get("/similar/123").status_code == 404
