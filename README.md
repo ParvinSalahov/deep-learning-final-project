@@ -21,7 +21,7 @@ npm run dev
 ```
 
 Before starting Wrangler, put the deployed service's MODAL_API_KEY in an ignored
-`.env.ktsarvi` file at the root. Never expose it to the Next.js client. Rebuild after
+`.env` file at the root. Never expose it to the Next.js client. Rebuild after
 changing the UI. Run `node tests/storefront.mjs http://127.0.0.1:8787` with Edge
 installed, using the port printed by Wrangler. The test creates an isolated visitor.
 
