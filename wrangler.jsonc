@@ -1,0 +1,28 @@
+{
+  "name": "elan-fashion",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./frontend/out",
+    "run_worker_first": ["/api/*", "/products/*"],
+  },
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "1201",
+      "simple": { "limit": 90, "period": 60 },
+    },
+  ],
+  "vars": {
+    "MODAL_URL": "https://ktsarvi--fashion-recsys-api-fastapi-app.us-east.modal.run",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fashion-demo",
+      "database_id": "170c1544-9343-438b-97e7-09ef5f0e80ca",
+      "migrations_dir": "database/migrations",
+    },
+  ],
+}
