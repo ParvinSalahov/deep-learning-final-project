@@ -51,3 +51,8 @@ runs/
 # Demo shop: src/build_demo.py writes these again
 demo/data/
 .wrangler/
+
+.dev.vars*
+/bundle/
+/synthetic_bundle.zip
+/node_modules/
