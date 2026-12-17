@@ -1,56 +1,29 @@
 "use client";
 import { useState } from "react";
-import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { emptyProfile, rank, trending, type Profile } from "../catalog";
+import { ChartColumn, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { useResult, resolveItems, type Comparison } from "../api";
 import { useShop } from "../store";
+import { ShopperStats } from "./ShopperStats";
 import { RankingColumn } from "@/components/ranking-column/RankingColumn";
 
-const presets: Record<string, Profile> = {
-  "Classic neutrals": {
-    favorites: ["01", "09"],
-    styles: ["Classic"],
-    colors: ["Ivory", "Camel"],
-  },
-  "Evening wear": {
-    favorites: ["02", "11"],
-    styles: ["Romantic"],
-    colors: ["Burgundy", "Black"],
-  },
-  "Relaxed weekend": {
-    favorites: ["05", "10"],
-    styles: ["Casual"],
-    colors: ["Blue", "Sage"],
-  },
-  Guest: emptyProfile,
-};
-
 export default function Lab() {
-  const { profile, edit } = useShop();
+  const { catalog, personas, revision, edit } = useShop();
   const [persona, setPersona] = useState("My profile");
+  const [showStats, setShowStats] = useState(false);
   const [tab, setTab] = useState(0);
-  const selected = presets[persona] ?? profile;
-  const { retrieved, reranked } = rank(selected);
-  const columns = [
-    {
-      name: "Trending",
-      text: "Most popular across the collection",
-      items: trending,
-    },
-    {
-      name: "Retrieval only",
-      text: "Closest style, color and category matches",
-      items: retrieved,
-    },
-    {
-      name: "Reranked",
-      text: "Same 12 matches, adjusted for popularity",
-      items: reranked,
-    },
-  ];
-  const noSignals =
-    !selected.colors.length &&
-    !selected.styles.length &&
-    !selected.favorites.length;
+  const query =
+    persona === "My profile" ? "" : "?persona=" + encodeURIComponent(persona);
+  const result = useResult<Comparison>("compare" + query, revision);
+  const data = result?.data;
+  const columns = (["trending", "retrieval", "reranked"] as const).map(
+    (key, i) => ({
+      name: ["Trending", "Retrieval only", "Reranked"][i],
+      text: data?.fallback
+        ? "Trending fallback"
+        : (data?.[key].latency_ms.toFixed(2) ?? "–") + " ms model time",
+      items: resolveItems(catalog, data?.[key].product_ids ?? []),
+    }),
+  );
   return (
     <>
       <div className="intro">
@@ -60,20 +33,21 @@ export default function Lab() {
       </div>
       <div className="profile lab">
         <div>
-          <span className="eyebrow">Mock rankings</span>
-          <p>
-            {noSignals
-              ? "No preferences yet. The shop shows trending pieces. Retrieval starts in catalog order here."
-              : "Compare the lists for " +
-                [
-                  ...selected.styles,
-                  ...selected.colors,
-                  selected.favorites.length
-                    ? selected.favorites.length + " saved"
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+          <span className="eyebrow">Live recommendations</span>
+          <p aria-live="polite">
+            {result?.error ||
+              (!data
+                ? "Loading rankings…"
+                : data.fallback
+                  ? "No shopper signals. All columns show trending pieces. Select a demo shopper to compare."
+                  : (data.route === "shopper_tower"
+                      ? "Purchase history"
+                      : "Preferences and favorites") +
+                    " · " +
+                    data.candidate_count +
+                    " candidates · " +
+                    result.ms?.toFixed(0) +
+                    " ms round trip")}
           </p>
         </div>
         <div className="controls">
@@ -85,11 +59,20 @@ export default function Lab() {
               value={persona}
               onChange={(e) => setPersona(e.target.value)}
             >
-              {["My profile", ...Object.keys(presets)].map((k) => (
+              {["My profile", ...personas, "Guest"].map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
           </label>
+          <button
+            className="control"
+            disabled={!data?.shopper}
+            aria-haspopup="dialog"
+            onClick={() => setShowStats(true)}
+          >
+            <ChartColumn size={16} />
+            View stats
+          </button>
           <button
             className="control"
             onClick={() => {
@@ -102,6 +85,9 @@ export default function Lab() {
           </button>
         </div>
       </div>
+      {showStats && data?.shopper && (
+        <ShopperStats persona={persona} data={data} close={() => setShowStats(false)} />
+      )}
       <div className="tabs lab-tabs">
         {columns.map((c, i) => (
           <button
@@ -120,16 +106,59 @@ export default function Lab() {
             name={col.name}
             text={col.text}
             items={col.items}
-            baseline={retrieved}
-            showDelta={i === 2}
+            baseline={columns[1].items}
+            showDelta={i === 2 && !data?.fallback}
             visible={tab === i}
           />
         ))}
       </div>
       <p className="note">
-        Arrows show the change in position from retrieval to reranking. These
-        simulated results use the mock catalog and your selected profile.
+        Arrows track movement within the top 12. New means the piece entered the
+        top 12 after reranking. Model times cover computation only. The round
+        trip includes all three lists.
       </p>
+      <section className="offline">
+        <h2>Offline results</h2>
+        <p>
+          H&amp;M test week · 68,984 shoppers. The live demo above uses
+          synthetic data.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>NDCG@12</th>
+              <th>MAP@12</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Trending</td>
+              <td>0.01576</td>
+              <td>0.00875</td>
+            </tr>
+            <tr>
+              <td>Retrieval</td>
+              <td>0.02628</td>
+              <td>0.01484</td>
+            </tr>
+            <tr>
+              <td>Reranked</td>
+              <td>0.02200</td>
+              <td>0.01248</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          HNSW retrieval reached 23.12% Recall@200. Reranking lowered NDCG@12 by
+          16.3%.
+        </p>
+        <p>
+          In simulated onboarding for 63,412 shoppers, Recall@200 was 18.20% for
+          trending, 3.45% for category matching and 2.88% for the preference
+          encoder.
+        </p>
+      </section>
     </>
   );
 }

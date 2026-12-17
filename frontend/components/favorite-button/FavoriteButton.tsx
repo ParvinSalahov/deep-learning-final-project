@@ -2,7 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { type Product } from "@/app/catalog";
-import { save, toggle, useShop } from "@/app/store";
+import { toggle, useShop } from "@/app/store";
 
 export function FavoriteButton({
   product,
@@ -11,10 +11,11 @@ export function FavoriteButton({
   product: Product;
   full?: boolean;
 }) {
-  const { profile } = useShop();
+  const { profile, save, saving } = useShop();
   const saved = profile.favorites.includes(product.id);
   return (
     <button
+      disabled={saving}
       aria-pressed={saved}
       aria-label={
         (saved ? "Remove from favorites, " : "Save to favorites, ") +

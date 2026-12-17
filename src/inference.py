@@ -106,17 +106,19 @@ class UnifiedRecommender:
         device: torch.device | None = None,
         index_type: str = "exact",
         hnsw_ef_search: int = 128,
+        artifact_root: str | Path | None = None,
     ) -> "UnifiedRecommender":
         """Load the split's exact or HNSW index. Exact is the offline evaluation default."""
         if index_type not in ("exact", "hnsw"):
             raise ValueError("index_type must be 'exact' or 'hnsw'")
         if index_type == "hnsw" and hnsw_ef_search < 1:
             raise ValueError("hnsw_ef_search must be positive")
-        contract = load_contract()
+        root = Path(artifact_root or ".")
+        contract = load_contract(str(root / "configs/contract.yaml")) if artifact_root else load_contract()
         if split not in contract["cutoffs"]:
             raise ValueError(f"Unknown split: {split}")
-        processed = Path(contract["processed_dir"])
-        retrieval_dir = Path("runs/retrieval") / split / tower_kind
+        processed = root / contract["processed_dir"]
+        retrieval_dir = root / "runs/retrieval" / split / tower_kind
         selected_device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
         index_path = retrieval_dir / f"faiss_{index_type}.index"
@@ -146,7 +148,7 @@ class UnifiedRecommender:
         preference_encoder = None
         preference_metadata = None
         selected_preference_path = Path(preference_path) if preference_path else (
-            Path("runs/preference_encoder") / split / "preference_encoder.pt"
+            root / "runs/preference_encoder" / split / "preference_encoder.pt"
         )
         if selected_preference_path.is_file():
             checkpoint = torch.load(selected_preference_path, map_location="cpu", weights_only=True)
@@ -177,7 +179,8 @@ class UnifiedRecommender:
             )
 
         ranker = None
-        if Path(reranker_path).is_file():
+        reranker_path = root / reranker_path
+        if reranker_path.is_file():
             ranker = load_reranker(reranker_path, selected_device)
         else:
             logger.warning("Reranker artifact %s is missing; retrieval scores will rank candidates", reranker_path)

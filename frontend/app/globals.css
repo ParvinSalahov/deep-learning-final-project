@@ -533,7 +533,7 @@ details {
 details:last-child {
   border-bottom: 1px solid var(--line);
 }
-details a {
+.detail details a {
   text-decoration: underline;
 }
 summary {
@@ -544,7 +544,7 @@ summary {
 summary::-webkit-details-marker {
   display: none;
 }
-details[open] svg {
+details[open] summary svg {
   transform: rotate(45deg);
 }
 details p {
@@ -838,4 +838,65 @@ details p {
   .primary {
     padding: 0 16px;
   }
+}
+
+.offline {
+  margin: 3rem auto;
+  max-width: 720px;
+}
+.offline table {
+  width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+}
+.offline :is(th, td) {
+  padding: 12px 0;
+  border-bottom: 1px solid #d8cfc8;
+}
+.offline :is(th, td):first-child {
+  text-align: left;
+}
+.offline p {
+  margin: 14px 0;
+  line-height: 1.6;
+}
+
+.lab .controls {
+  flex-wrap: wrap;
+}
+.lab .control:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+.shopper-stats section {
+  background: var(--rose);
+  border-radius: 12px;
+  margin-top: 18px;
+  padding: 16px;
+}
+.shopper-stats p {
+  line-height: 1.55;
+  font-size: 14px;
+}
+.shopper-stats details:first-of-type {
+  margin-top: 18px;
+}
+.shopper-stats summary {
+  gap: 10px;
+  font-size: 15px;
+}
+.shopper-stats summary::after {
+  content: "+";
+  color: var(--wine);
+}
+.shopper-stats details[open] summary::after {
+  content: "−";
+}
+.shopper-stats summary small {
+  margin-left: auto;
+  color: var(--wine);
+}
+.shopper-stats .matches {
+  height: auto;
+  max-height: 34dvh;
 }

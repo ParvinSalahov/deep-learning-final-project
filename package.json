@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "db:local": "wrangler d1 migrations apply fashion-demo --local && wrangler d1 execute fashion-demo --local --file database/seed.sql",
+    "dev": "wrangler dev --env-file .env",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "wrangler": "^4.172.1"
+  }
+}
