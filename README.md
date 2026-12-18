@@ -8,6 +8,8 @@ AI Academy Deep Learning Cohort II – Final Project
 Try a shopper in the [Recommendation Lab](https://elan-fashion.alasgarovtimur.workers.dev/lab).
 The offline H&M results are separate from the live rankings.
 
+See [production checks](docs/production-checks.md) for a clean rebuild, simulated outage and hosted latency measurements.
+
 ## Run the storefront
 
 Use Node 22 or later. From the repository root, install packages and initialize the local simulator.
