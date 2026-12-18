@@ -45,7 +45,10 @@ def main():
     parser = argparse.ArgumentParser(description="Train Two-Tower retrieval and evaluate FAISS indexes.")
     parser.add_argument("--split", choices=["rerank_train", "validation", "test"], default="test")
     parser.add_argument("--tower", choices=["id", "metadata", "hybrid"], default=None)
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
 
     with open("configs/shopper_config.yaml", "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
@@ -218,6 +221,7 @@ def main():
     hnsw_overlap = float(np.mean([len(set(exact_idx[i]) & set(hnsw_idx[i])) / top_k for i in range(len(exact_idx))]))
 
     summary = {
+        "seed": args.seed,
         "split": split,
         "tower_kind": tower_kind,
         "num_shoppers": len(test_shopper_embs),
@@ -246,9 +250,9 @@ def main():
     print("\n" + "=" * 70)
     print(f"PART 2 RETRIEVAL & FAISS BENCHMARK ({split} | {tower_kind} tower)")
     print("=" * 70)
-    print(f"Exact FlatIP Overall Recall@200:      {summary['exact_flat_ip']['overall_recall@200']:.4f} (Baseline: 0.1805)")
-    print(f"Exact FlatIP Warm Shoppers (>0):      {summary['exact_flat_ip']['warm_recall@200']:.4f} (Baseline: 0.1817)")
-    print(f"Exact FlatIP Cold-Start (0 hist):     {summary['exact_flat_ip']['cold_recall@200']:.4f} (Baseline: 0.1658)")
+    print(f"Exact FlatIP Overall Recall@200:      {summary['exact_flat_ip']['overall_recall@200']:.4f}")
+    print(f"Exact FlatIP Warm Shoppers (>0):      {summary['exact_flat_ip']['warm_recall@200']:.4f}")
+    print(f"Exact FlatIP Cold-Start (0 hist):     {summary['exact_flat_ip']['cold_recall@200']:.4f}")
     print(f"Exact FlatIP (Active/On-Sale Items):  {summary['exact_flat_ip']['onsale_only_recall@200']:.4f}")
     print("-" * 70)
     print(f"Exact FlatIP Search Time:             {t_exact:.3f} s")

@@ -1,0 +1,142 @@
+{
+  "split": "validation",
+  "cutoff": "2020-09-09",
+  "tower": "hybrid",
+  "catalog_items": 105542,
+  "eligible_shoppers": 66624,
+  "top_k": 200,
+  "hnsw_ef_search": 1024,
+  "reranker": true,
+  "faiss_version": "1.16.1",
+  "faiss_threads": 4,
+  "torch_device": "cuda",
+  "faiss_device": "cpu",
+  "timing": {
+    "seed": 42,
+    "warmups": 20,
+    "samples_per_route": 512,
+    "concurrency": 1
+  },
+  "smoke_tests": {
+    "exact": {
+      "history": {
+        "route": "shopper_tower",
+        "valid_unique_ids": 12
+      },
+      "styles": {
+        "route": "preference_encoder",
+        "valid_unique_ids": 12
+      },
+      "favorites": {
+        "route": "preference_encoder",
+        "valid_unique_ids": 12
+      },
+      "styles_and_favorites": {
+        "route": "preference_encoder",
+        "valid_unique_ids": 12
+      },
+      "guest": {
+        "route": "trending",
+        "valid_unique_ids": 12
+      }
+    },
+    "hnsw": {
+      "history": {
+        "route": "shopper_tower",
+        "valid_unique_ids": 12
+      },
+      "styles": {
+        "route": "preference_encoder",
+        "valid_unique_ids": 12
+      },
+      "favorites": {
+        "route": "preference_encoder",
+        "valid_unique_ids": 12
+      },
+      "styles_and_favorites": {
+        "route": "preference_encoder",
+        "valid_unique_ids": 12
+      },
+      "guest": {
+        "route": "trending",
+        "valid_unique_ids": 12
+      }
+    }
+  },
+  "routes": {
+    "shopper_tower": {
+      "recall@200": {
+        "exact": 0.21660729655285899,
+        "hnsw": 0.21659812401576858
+      },
+      "fraction_of_exact_neighbors": 0.9999620256964458,
+      "latency": {
+        "exact": {
+          "faiss_ms": {
+            "mean_ms": 4.2258658399987326,
+            "p50_ms": 4.204201512038708,
+            "p95_ms": 4.494245152454823,
+            "p99_ms": 4.785108040086924
+          },
+          "inference_ms": {
+            "mean_ms": 6.499027656445833,
+            "p50_ms": 6.379605969414115,
+            "p95_ms": 7.289259391836821,
+            "p99_ms": 7.859973078593612
+          }
+        },
+        "hnsw": {
+          "faiss_ms": {
+            "mean_ms": 1.8204116008746496,
+            "p50_ms": 1.7884549451991916,
+            "p95_ms": 2.117725263815373,
+            "p99_ms": 2.415417993906885
+          },
+          "inference_ms": {
+            "mean_ms": 4.1095057026723225,
+            "p50_ms": 4.00054850615561,
+            "p95_ms": 4.892631899565458,
+            "p99_ms": 5.339814708568155
+          }
+        }
+      }
+    },
+    "preference_encoder": {
+      "recall@200": {
+        "exact": 0.028127434115287495,
+        "hnsw": 0.028272432980415613
+      },
+      "fraction_of_exact_neighbors": 0.9762647094140249,
+      "latency": {
+        "exact": {
+          "faiss_ms": {
+            "mean_ms": 4.124688110096031,
+            "p50_ms": 4.122919519431889,
+            "p95_ms": 4.315796215087175,
+            "p99_ms": 4.6928977756761
+          },
+          "inference_ms": {
+            "mean_ms": 5.900338288938656,
+            "p50_ms": 5.892027053050697,
+            "p95_ms": 6.223761092405766,
+            "p99_ms": 6.690097793471067
+          }
+        },
+        "hnsw": {
+          "faiss_ms": {
+            "mean_ms": 2.188136505537841,
+            "p50_ms": 2.2041629999876022,
+            "p95_ms": 2.5279833120293915,
+            "p99_ms": 2.760594245046377
+          },
+          "inference_ms": {
+            "mean_ms": 4.00643690409197,
+            "p50_ms": 4.01783047709614,
+            "p95_ms": 4.453073430340737,
+            "p99_ms": 4.682695784140378
+          }
+        }
+      }
+    }
+  }
+}
