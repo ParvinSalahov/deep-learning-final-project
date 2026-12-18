@@ -1,0 +1,178 @@
+\documentclass[10pt]{article}
+
+\usepackage[landscape,margin=0.38in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\definecolor{navy}{HTML}{18324B}
+\definecolor{teal}{HTML}{167C80}
+\definecolor{mist}{HTML}{EEF3F5}
+\definecolor{line}{HTML}{CBD6DC}
+\definecolor{bodyink}{HTML}{293B49}
+\hypersetup{colorlinks=true,urlcolor=teal}
+\urlstyle{same}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.28}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\newcommand{\runninghead}[1]{%
+  {\small\bfseries\color{teal}TEAM 12\hfill #1\hfill DECEMBER 18, 2026}\\[-2pt]
+  {\color{teal}\rule{\linewidth}{1.2pt}}}
+\newcommand{\tablehead}[1]{{\color{white}\bfseries\footnotesize #1}}
+\newcommand{\member}[3]{\textbf{\color{navy}#1}\\[-2pt]\href{https://github.com/#2}{\scriptsize\color{teal}\texttt{@#2}}\\[4pt]\small #3}
+\newcommand{\rowstart}{\rule{0pt}{1.0em}}
+
+\begin{document}
+\pagestyle{empty}
+\color{bodyink}
+
+\runninghead{CONTRIBUTION REPORT}
+{\fontsize{22}{27}\selectfont\bfseries\color{navy}ÉLAN \textemdash\ Two-Stage Fashion Recommendation System}\\[2pt]
+{\small Individual ownership across the H\&M academic experiments and the separate synthetic-data storefront.}
+
+\vspace{9pt}
+\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+\textbf{\color{navy}PROJECT FLOW}\quad
+\textcolor{teal}{01} Data \& item tower\quad
+\textcolor{teal}{02} Shopper retrieval\quad
+\textcolor{teal}{03} Reranking \& storefront\quad
+\textcolor{teal}{04} Cold start \& integration}}
+
+\vspace{10pt}
+{\large\bfseries\color{navy}Contribution matrix}
+\hfill{\small\color{bodyink}Page 1 of 2 \textbullet\ Parts 1--2}
+
+\vspace{4pt}
+\small
+\renewcommand{\arraystretch}{1.55}
+\begin{tabularx}{\linewidth}{@{}P{1.05in}P{1.10in}P{1.55in}P{1.17in}P{1.22in}P{0.90in}P{1.20in}Y@{}}
+\toprule
+\rowcolor{navy}
+\tablehead{Member Name} &
+\tablehead{Module owned} &
+\tablehead{Code} &
+\tablehead{Report Sections} &
+\tablehead{Experiments} &
+\tablehead{Slides} &
+\tablehead{Other} &
+\tablehead{Short member statement} \\
+\midrule
+\rowcolor{mist}
+\member{Davud Vahidov}{EmbeddedDesignEngineer}{Part 1: data pipeline, item tower, synthetic catalog and database.} &
+\rowstart Data preparation and item representations. &
+Chronological H\&M splits; recent-popularity baseline; metadata and item-ID towers; synthetic catalog/history generation; D1 migrations and seed data. &
+Dataset and temporal split; item representations; withheld-product analysis. &
+Metadata vs.\ item-ID retrieval; test with product interactions withheld from training. &
+Dataset, item tower and new-product experiment. &
+Reproducible demo data/database; shared product IDs across data, models and D1. &
+I built the data and item tower, then made the synthetic demo catalog reproducible. \\
+\midrule
+\member{Parvin Salahov}{ParvinSalahov}{Part 2: shopper tower, retrieval and inference service.} &
+Shopper tower, candidate retrieval and serving. &
+Joint tower training; item embeddings and FAISS index; exact/HNSW search; authenticated FastAPI service and Modal deployment. &
+Shopper representation; candidate generation; approximate-search results and retrieval latency. &
+Recall@200 vs.\ popularity; exact FAISS vs.\ HNSW recall/overlap and speed. &
+Two-tower training, retrieval quality and search latency. &
+Exported model/index artifacts and authenticated inference endpoint. &
+I developed shopper retrieval, measured search quality and speed, and deployed the inference API. \\
+\bottomrule
+\end{tabularx}
+
+\vspace{16pt}
+\noindent
+\colorbox{mist}{\begin{minipage}[t]{0.465\linewidth}
+\vspace{5pt}
+\textbf{\color{teal}PART 1 \quad DATA \& ITEM TOWER}\\[3pt]
+\small Chronological splits, a popularity reference, item vectors, and withheld-product checks establish the shared data foundation.
+\vspace{5pt}
+\end{minipage}}
+\hfill
+\colorbox{mist}{\begin{minipage}[t]{0.465\linewidth}
+\vspace{5pt}
+\textbf{\color{teal}PART 2 \quad SHOPPER RETRIEVAL}\\[3pt]
+\small Shopper vectors and FAISS produce top-200 candidates; recall and exact-versus-HNSW search quality/speed are measured.
+\vspace{5pt}
+\end{minipage}}
+
+\vfill
+\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+\textbf{\color{navy}Academic / product boundary}\quad
+H\&M data and model artifacts support offline academic evaluation. The public storefront is a separate synthetic-data demo.}}
+
+\newpage
+\runninghead{CONTRIBUTION REPORT}
+{\Large\bfseries\color{navy}Implementation, evaluation and presentation}
+\hfill{\small\color{bodyink}Page 2 of 2 \textbullet\ Parts 3--4}
+
+\vspace{10pt}
+\small
+\renewcommand{\arraystretch}{1.55}
+\begin{tabularx}{\linewidth}{@{}P{1.05in}P{1.10in}P{1.55in}P{1.17in}P{1.22in}P{0.90in}P{1.20in}Y@{}}
+\toprule
+\rowcolor{navy}
+\tablehead{Member Name} &
+\tablehead{Module owned} &
+\tablehead{Code} &
+\tablehead{Report Sections} &
+\tablehead{Experiments} &
+\tablehead{Slides} &
+\tablehead{Other} &
+\tablehead{Short member statement} \\
+\midrule
+\rowcolor{mist}
+\member{Teymur Alasgarov}{Ktsarvi}{Part 3: neural reranker, storefront and Recommendation Lab.} &
+\rowstart Candidate reranking and audience-facing application. &
+Reranker workflow; React/Next.js storefront, product pages, onboarding, favorites and comparison views. &
+Candidate ranking; reranker comparison; retrieval-only analysis; live-demo description. &
+Retrieval-only vs.\ reranked shared candidates on held-out weeks; NDCG@12, MAP@12 and response time. &
+Ranking comparison and live product demo; leads the storefront demonstration. &
+Connects shopper interactions to the audience-facing storefront and lab. &
+I built the reranker and shopping experience, evaluated shared candidates, and prepared the live demo. \\
+\midrule
+\member{Mahammad Javadzade}{MahammadMaga}{Part 4: cold start, unified inference and Worker integration.} &
+Preference-based cold start and service integration. &
+Preference encoder; pre-cutoff baselines; unified routing; Cloudflare Worker persistence, inference-failure fallback and integration tests. &
+Cold-start method/results; production architecture; hosted latency and operational limitations. &
+Pre-cutoff onboarding vs.\ trending/category matching; end-to-end warm and cold-start latency. &
+Cold-start results, system architecture and deployment performance. &
+Connects storefront, D1 and Modal; adds persistent shopper state and tested fallback behavior. &
+I built and evaluated the preference-based cold-start route and integrated its live-service fallback. \\
+\bottomrule
+\end{tabularx}
+
+\vspace{12pt}
+{\large\bfseries\color{navy}Team agreement}
+
+{\small The agreement entries repeat each member's first and last name, with the team-provided date.}
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.45}
+\begin{tabularx}{0.82\linewidth}{@{}P{2.25in}Y P{1.55in}@{}}
+\toprule
+\rowcolor{navy}
+\tablehead{Member} & \tablehead{Agreement (first and last name)} & \tablehead{Date} \\
+\midrule
+\rowcolor{mist}
+Davud Vahidov & \textbf{Davud Vahidov} & December 18, 2026 \\
+Parvin Salahov & \textbf{Parvin Salahov} & December 18, 2026 \\
+\rowcolor{mist}
+Teymur Alasgarov & \textbf{Teymur Alasgarov} & December 18, 2026 \\
+Mahammad Javadzade & \textbf{Mahammad Javadzade} & December 18, 2026 \\
+\bottomrule
+\end{tabularx}
+
+\vfill
+\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+\textbf{\color{navy}Attribution note}\quad
+Role allocations follow the team's supplied breakdown. GitHub handles were cross-checked against repository history: \href{https://github.com/EmbeddedDesignEngineer}{@EmbeddedDesignEngineer}, \href{https://github.com/ParvinSalahov}{@ParvinSalahov}, \href{https://github.com/Ktsarvi}{@Ktsarvi}, and \href{https://github.com/MahammadMaga}{@MahammadMaga}. Commit counts are not used as a proxy for effort.}}
+
+\end{document}

@@ -53,75 +53,11 @@ Serve the models of the **`test`** split. D1's trending list comes from the same
 
 A shopper who picks Minimal and Black becomes `selected_styles={"section_no": ["Minimal"], "colour_group_code": ["Black"]}`. The table is also in `demo/configs/contract.yaml` under `site_fields`.
 
-### Suggested change to the preference encoder (Part 4)
+### Cold-start encoder (Part 4)
 
-With the current code, picking only a style and colors gives almost random results: "Classic, Ivory, Camel" returned 12 Tailored products. Training never shows the encoder a lone style or color, and its loss pushes best-sellers down, as `train.py` did before we corrected it.
+An earlier draft of this page proposed changing the encoder loss and adding explicit `style_picks.npy` rows, and reported a validation result for that proposed change. **That patch and result are not the current Part 4 implementation or a reproducible project result; do not use them as current guidance.**
 
-`demo/data/processed/style_picks.npy` holds what 12,065 demo shoppers picked. Training on those picks and correcting the loss fixes both problems. These are the scores on the validation week for the 2,803 shoppers who answered, using only their picks:
-
-| | Recall@200 | NDCG@12 |
-|---|---|---|
-| Current code, default settings | 0.164 | 0.017 |
-| Current code, 20 epochs | 0.139 | 0.011 |
-| Trending | 0.396 | 0.033 |
-| **With the change, 20 epochs** | **0.699** | **0.123** |
-
-<details>
-<summary>The change</summary>
-
-In `src/preference_encoder.py`:
-
-```diff
- def contrastive_loss(
-     ...
-     temperature: float = 0.07,
-+    log_share: torch.Tensor | None = None,
- ) -> torch.Tensor:
-     ...
-     logits = shopper_embeddings @ target_embeddings.T / temperature
-+    if log_share is not None:
-+        logits = logits - log_share[target_ids]
-```
-
-In `src/train_preference_encoder.py`, inside `train_encoder`:
-
-```diff
-     device: torch.device,
-+    style_rows: np.ndarray | None = None,
- ) -> None:
-     ...
-     style_features = item_features[:, :len(METADATA)]
-+    share = np.bincount(target_items, minlength=len(item_features)) / len(target_items)
-+    log_share = torch.as_tensor(np.log(np.maximum(share, 1e-12)), dtype=torch.float32, device=device)
-     ...
--            style_codes = style_features[seed_batch]
-+            style_codes = style_features[seed_batch] if style_rows is None else style_rows[indices]
-     ...
-             modes = torch.randint(0, 3, (len(indices),), device=device)
-+            modes[~favorite_mask.any(dim=1)] = 0  # picks without favorites
-     ...
--            loss = contrastive_loss(shopper_vectors, target_vectors, target_tensor, temperature)
-+            loss = contrastive_loss(shopper_vectors, target_vectors, target_tensor, temperature, log_share)
-```
-
-In `main`, after `build_onboarding_pairs`. Pass `style_rows=style_rows` to `train_encoder` too:
-
-```python
-# Shoppers who told the site their styles and colors, and what they bought in the last four weeks.
-picks = np.load(processed / "style_picks.npy")
-recent = purchases.window(cutoff - 28, cutoff)
-buyers, bought = purchases.customer[recent], purchases.item[recent]
-answered = picks[buyers].any(axis=(1, 2))
-style_rows = np.concatenate([item_features[seed_items, :len(METADATA)], picks[buyers[answered]]])
-seed_items = np.concatenate([seed_items, np.zeros((answered.sum(), args.max_favorites), dtype=np.int32)])
-target_items = np.concatenate([target_items, bought[answered]])
-```
-
-Then train with `--epochs 20 --batch-size 512`.
-
-Only the demo has `style_picks.npy`. For H&M, skip the last block and keep the loss correction. It hasn't been tested there yet.
-
-</details>
+The current training and inference contract is documented in the [Part 4 guide](part4.md). The held-out H&M onboarding evaluation uses only pre-cutoff simulated inputs and reports Recall@200 **0.02882** for the preference encoder, **0.03455** for category matching, and **0.18203** for trending. See the [complete test results](../report/part4_cold_start_test.json). The current result does not establish that the encoder's training/inference mismatch or lack of popularity correction caused its lower quality; those remain proposed validation ablations.
 
 ## Database (Parts 3 and 4)
 

@@ -1,0 +1,264 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xurl}
+\usepackage{cite}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=black,
+  pdftitle={Two-Stage Fashion Recommendation System: Analysis and Results},
+  pdfauthor={Teymur Alasgarov, Mahammad Javadzade, Parvin Salahov, Davud Vahidov}
+}
+
+\title{Two-Stage Fashion Recommendation: An Analysis of Retrieval, Ranking, and Cold-Start Trade-offs}
+\author{
+\IEEEauthorblockN{Teymur Alasgarov, Mahammad Javadzade, Parvin Salahov, and Davud Vahidov}
+\IEEEauthorblockA{AI Academy Deep Learning Cohort II}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This project asks whether neural candidate retrieval and reranking really improve fashion recommendations, how much item metadata helps with products the model has never seen, and what personalization can do for shoppers who have no history. We evaluate chronological seven-day purchase windows from the H\&M Personalized Fashion Recommendations data, and we deploy a separate storefront built on synthetic data. Our methodology compares item-tower variants against a recent-popularity baseline, retrieval-only lists against reranked lists on shared candidates, simulated onboarding against simple baselines, and exact FAISS search against approximate search. Hybrid retrieval reaches Recall@200 of 0.2309 on the held-out H\&M week. Retrieval also beats popularity on top-12 quality, but the neural reranker then lowers NDCG@12 by 16.3\% and MAP@12 by 15.9\%. In simulated onboarding, seven-day trending clearly outperforms the learned preference encoder. The strongest positive findings are that metadata representations can retrieve deliberately withheld products when search is restricted to them, and that HNSW cuts in-process p95 latency while keeping almost all of the exact neighbors. Taken together, the results show that a working multi-stage system does not guarantee that every stage adds value. How well the training signals line up, how candidates compete with one another, and what the whole service costs end to end decide what works in practice.
+Code and project artifacts: \url{https://github.com/ParvinSalahov/deep-learning-final-project}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+recommender systems, fashion, two-tower retrieval, reranking, cold start, approximate nearest neighbors, latency
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Fashion recommendation is really two problems in one. First, you have to pick a manageable set of plausible products out of a large catalog. Then you have to put that set in the right order for a particular shopper. We built a two-stage pipeline to study both problems on an offline purchase-prediction task, and we also plugged the pipeline into a live storefront.
+
+Our main research question is: \emph{Does a neural reranker improve the top-12 quality of a two-tower retrieval system, and what does it cost in latency?} Three supporting questions shape the analysis: (1) can metadata-based item representations retrieve products that have no training interactions; (2) can cold-start preference signals beat popularity and category-matching baselines; and (3) can approximate search cut inference time without materially hurting recommendation quality?
+
+The outcomes are mixed. Two-tower retrieval beats recent popularity on the main test ranking measures, but adding the reranker makes the ranking worse. Metadata is valuable when the search space is limited to unseen items, yet those same items struggle to reach the full-catalog top 200. In the simulated onboarding evaluation, the preference encoder lags well behind trending. A carefully tuned HNSW index, on the other hand, keeps retrieval quality intact while lowering the measured in-process latency. We treat the negative results as useful evidence about where the extra system complexity paid off and where it didn't.
+
+\section{Data and Experimental Design}
+
+\subsection{Data and temporal split}
+
+The academic experiments use the H\&M Personalized Fashion Recommendations dataset, which holds about 31.8 million transactions covering 105,542 articles and 1.37 million customers from September 2018 to September 2020 \cite{hm}. Each evaluation split predicts the seven days that begin at a cutoff date, and it may only use interactions from strictly before that date. The cutoffs are September 2, 9, and 16, 2020, used for reranker training, validation, and the final test, respectively. The retrieval models train on the four weeks before each cutoff. We picked the four-week history because it did better on validation than the two-week and eight-week alternatives, and we kept the test week untouched until final reporting.
+
+The dataset is accessed through Kaggle under the competition's stated non-commercial and academic-research use terms. These terms are not an open-data license; users must review and accept the current competition rules themselves. We do not redistribute the H\&M data or trained H\&M weights \cite{hmrules}.
+
+The held-out purchase week contains 68,984 shoppers, 5,572 of whom have no prior purchases. The onboarding evaluation uses a different cohort: 63,412 test-week shoppers who do have earlier purchases, since we need that earlier activity to simulate favorites and style choices. We do not present these simulated profiles as preferences that real users actually entered.
+
+\subsection{Representations and objective}
+
+All towers map items and shoppers into a shared 128-dimensional, L2-normalized space. The item tower takes 11 categorical metadata fields, an approximate product age, and a compact product-text representation. We compare three variants: an ID tower, a metadata tower, and a hybrid tower that adds a learned item-specific correction to the metadata vector. The hybrid correction starts at zero and is randomly dropped during training. This pushes the model to keep a metadata-based representation instead of leaning only on item IDs, and it lets the metadata and hybrid towers represent catalog items that have no interaction-trained correction.
+
+The shopper tower pools the embeddings of up to 20 recent purchases and combines them with age and club-status features. Training uses an in-batch contrastive softmax, so a shopper should score a purchased item higher than the items that belong to other examples in the batch. Repeated items, and other items bought by the same shopper, are masked out as false negatives. The loss also subtracts the logarithm of each target item's share of the training examples, following the motivation behind sampling-bias correction for large-corpus retrieval \cite{yi}. We apply this correction in the two-tower training objective, but not in the preference encoder's InfoNCE objective.
+
+\subsection{Candidate generation, ranking, and measures}
+
+FAISS searches the item embeddings by inner product, which is the same as cosine similarity for normalized vectors \cite{faiss}. The retrieval stage returns up to 200 candidates. The neural reranker is a small multilayer perceptron with three features: the retrieval score, the log of the seven-day purchase count, and the share of the shopper's recent history that falls in the candidate's product group. We compare retrieval-only and reranked orderings over the same candidate set. That keeps candidate generation fixed, so any difference comes from the reranker's effect on ordering.
+
+Recall@200 measures the share of held-out purchases that appear in the candidate list. NDCG@12 and MAP@12 measure the quality of the first 12 ranked items. We use the same project metric implementation for every offline comparison. We make no claim that offline purchases fully capture user satisfaction or long-term relevance.
+
+\subsection{Cold-start and approximate-search experiments}
+
+For onboarding, we hide the eligible shopper's purchase sequence at inference time, supply up to five recent distinct items as simulated favorites, and derive style attributes from the history. We compare the preference encoder pipeline with two baselines: (a) seven-day trending, ranked by pre-cutoff purchase count, and (b) category matching, which filters that popularity ordering by the selected attributes. Every baseline and model feature is computed before the split cutoff. Because the cohort requires a prior purchase, these results do not directly measure brand-new shoppers with no behavioral history.
+
+For approximate search, we run the validation queries through both exact inner-product search and HNSW. We report Recall@200, overlap with the exact neighbors, and in-process latency. HNSW is built on a hierarchy of navigable proximity graphs \cite{hnsw}. This experiment lets us look at index fidelity and model-service latency separately from the network and cold-start behavior of the public API.
+
+\section{Design Decisions and Their Rationale}
+
+\subsection{Why two stages?}
+
+Scoring every product with a complex ranking model is unnecessary for an initial prototype, and it may not scale as the catalog grows. So we retrieve a bounded set with vector similarity and rerank only those candidates. A top-200 retrieval pool leaves room for recall, while the final interface returns 12 recommendations. This structure also lets us measure the reranker on its own, without changing the pool it receives.
+
+\subsection{Why metadata and a hybrid tower?}
+
+An ID-only vector has no way to infer a useful embedding for a product that never appeared in the training interactions. Metadata gives articles shared signals (product type and color, for example), and the hybrid correction can pick up item-specific purchase behavior when it is available. We test this rationale directly by withholding all colors of selected designs, instead of hiding individual color variants, which could leak the design's identity. We also evaluate both hidden-only search and full-catalog search, because they answer two different questions: whether metadata can tell unseen items apart, and whether those items can compete with established products.
+
+\subsection{Why popularity baselines and a separate cold-start encoder?}
+
+Popularity is cheap, uses only pre-cutoff data, and gives a meaningful benchmark for shoppers about whom we have no evidence. Category matching adds a transparent personalization baseline that needs no learned encoder. The preference encoder is meant to map sparse onboarding choices and favorite-item vectors into the item-tower space, so it can reuse the same FAISS index. During training, the item tower and the index-space vectors are frozen, which avoids quietly changing the geometry that the index represents. Synthetic onboarding pairs use earlier distinct purchases as seeds and later pre-cutoff purchases as targets.
+
+\subsection{Why tune approximate search separately?}
+
+Exact search is a reliable reference, but it gets more expensive as the catalog grows. We tune HNSW's search breadth on validation and look at both neighbor overlap and purchase recall, because agreement on nearest neighbors and recommendation relevance are related but not the same thing. High overlap alone isn't enough if the neighbors that changed actually improve purchase recall. In the other direction, an apparent recall gain doesn't prove that the approximate index reproduces the exact ranking.
+
+\section{Results and Analysis}
+
+\subsection{Two-tower retrieval is strong; reranking regresses}
+
+Table~\ref{tab:rank} shows the held-out comparison. Compared with seven-day popularity, two-tower retrieval raises NDCG@12 from 0.01576 to 0.02628 and MAP@12 from 0.00875 to 0.01484. Adding the reranker drops these values to 0.02200 and 0.01248, relative declines of about 16.3\% and 15.9\% from retrieval-only performance \cite{rerank}. Both rankings use the same retrieved candidates, so the decline comes from the order the reranker chose, not from lower candidate recall.
+
+\begin{table}[!t]
+\centering
+\caption{Held-out H\&M test-week quality (68,984 shoppers).}
+\label{tab:rank}
+\begin{tabular}{lrr}
+\toprule
+Method & NDCG@12 & MAP@12 \\
+\midrule
+Seven-day popularity & 0.01576 & 0.00875 \\
+Two-tower retrieval & \textbf{0.02628} & \textbf{0.01484} \\
+Retrieval + reranker & 0.02200 & 0.01248 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{report/figures/quality_comparison.png}
+\caption{Held-out top-12 quality. Retrieval alone is best among the personalized ranking methods.}
+\label{fig:quality}
+\end{figure}
+
+We designed the reranker to combine relevance, short-term demand, and product-group affinity. One plausible reason for the regression is that these three pointwise features add too little independent signal on top of the retrieval order, especially since the two-tower embeddings were already trained directly on shopper--item interactions. The reranker was also trained with binary candidate labels and negative sampling, and that objective may not line up perfectly with NDCG@12 or MAP@12. These are hypotheses that fit the results, not causes we have isolated one by one. The practical conclusion is on firmer ground: for this data and feature set, the extra ranking complexity did not improve offline quality. A production decision should keep the reranker only if a new validation experiment shows a benefit.
+
+\subsection{Where item metadata succeeds}
+
+Across three random seeds, the hybrid tower gets the highest mean full-catalog Recall@200 of the three item towers (0.2282), ahead of ID (0.2238) and metadata-only (0.2142), while the seven-day baseline sits at 0.1808 \cite{tower}. Leaving discontinued items out of the search raises hybrid recall to 0.2339 and metadata recall to 0.2284, but moves ID recall only from 0.2238 to 0.2241. This hints that metadata-based models gain more from clearing out stale catalog entries, which otherwise compete for candidate slots. The margin between hybrid and ID is modest, and we have not established that it is statistically significant. The stronger evidence for metadata's intended role comes from the controlled withheld-product experiment.
+
+When the search is restricted to withheld items, the metadata and hybrid towers reach Recall@200 of 0.3132 and 0.3126, while the ID tower manages only 0.0182, close to the random-ranking reference of roughly 0.019. So metadata does carry a useful representation over to products that have no interaction-trained item vectors. But when we search the full catalog for the same hidden-item targets, recall falls to 0.0335 for metadata and 0.0258 for hybrid. Established popular products take up much of the limited candidate pool. The result supports metadata as a way to represent unseen products, but it does not support the stronger claim that unseen products will be surfaced reliably in an unconstrained catalog.
+
+\begin{table}[!t]
+\centering
+\caption{Withheld-product Recall@200. Hidden-only and full-catalog search use the same hidden-item target group.}
+\label{tab:withheld}
+\begin{tabular}{lrr}
+\toprule
+Tower & Full catalog & Hidden only \\
+\midrule
+Item ID & 0.0000 & 0.0182 \\
+Metadata & 0.0335 & \textbf{0.3132} \\
+Hybrid & 0.0258 & 0.3126 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cold-start: a useful system path, weak learned quality}
+
+On the held-out simulated onboarding cohort, the preference encoder reaches a Recall@200 of 0.02882, compared with 0.03455 for category matching and 0.18203 for trending. Trending also leads on NDCG@12 and MAP@12 (Table~\ref{tab:cold}) \cite{cold}. In this experiment, then, the learned model gives us no reason to replace the simple fallback. Building a preference route is a systems capability, not evidence that the route is more relevant.
+
+\begin{table}[!t]
+\centering
+\caption{Held-out simulated onboarding (63,412 eligible shoppers).}
+\label{tab:cold}
+\begin{tabular}{@{}p{1.13in}rrr@{}}
+\toprule
+Method & R@200 & NDCG@12 & MAP@12 \\
+\midrule
+Preference + reranker & 0.02882 & 0.00301 & 0.00175 \\
+Category matching & 0.03455 & 0.01306 & 0.00863 \\
+Trending & \textbf{0.18203} & \textbf{0.01589} & \textbf{0.00882} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{report/figures/cold_start_performance.png}
+\caption{Held-out onboarding Recall@200. All methods are evaluated on the same eligible cohort.}
+\label{fig:cold}
+\end{figure}
+
+Two methodological limitations probably contribute. First, the training examples take their metadata from favorite products and expose full metadata rows, whereas the simulated evaluation supplies only a few selected fields from the latest favorite. This training--inference mismatch means the encoder learns from a denser input than it ever sees at serving time. Second, the preference encoder uses an in-batch contrastive loss without the popularity correction we use in two-tower training. That may make frequent items harder to retrieve, although our current results don't isolate this effect. The next experiment we need is a validation-only ablation that trains on the same sparse style fields used at inference and tests the popularity correction, while holding trending and category matching fixed. Until we have that measurement, seven-day trending is the defensible choice for guests, and category matching is a stronger simple personalized baseline than this learned encoder.
+
+\subsection{Approximate search preserves useful accuracy}
+
+On validation, HNSW with \texttt{efSearch=1024} returns 99.996\% of the exact neighbors for history queries and 97.63\% for simulated preference queries. Purchase Recall@200 is 0.216598 versus 0.216607 for exact history search, and 0.028272 versus 0.028127 for preference search. In-process inference p95 falls from 7.29 to 4.89 ms for history and from 6.22 to 4.45 ms for preferences \cite{ann}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{report/figures/faiss_accuracy_vs_speed.png}
+\caption{Validation purchase recall and in-process p95 for exact and HNSW search.}
+\label{fig:ann}
+\end{figure}
+
+This is our clearest efficiency win. The chosen search breadth keeps almost all of the exact neighbors while cutting measured p95 by roughly one third for history and one quarter for preferences. The preference route has lower absolute purchase recall than the history route, so the index optimization fixes search cost but not the underlying quality gap. The benchmark is in-process and uses a single-request workload on the academy machine, so it can't tell us what public API latency will look like under arbitrary load.
+
+\subsection{Hosted latency changes the engineering priority}
+
+At concurrency one, the hosted synthetic service's warm p95 round trips are 883 ms for history, 911 ms for preferences, and 732 ms for guests. Twenty confirmed history cold starts have a p50 of 9.16 s and a p95 of 12.64 s. By comparison, a paired in-process measurement attributes just 0.33 ms of average and 0.45 ms of p95 additional time to reranking \cite{prod}. The end-to-end evidence points to network, database, and scale-to-zero startup as the dominant costs, far larger than the model stage. Tuning a sub-millisecond ranking stage should therefore take a back seat to reducing service startup and request-path overhead.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.88\textwidth]{report/figures/production_latency.png}
+\caption{Hosted latency for the synthetic-v2 storefront. Warm/cold measurements include the Worker, D1, network, and Modal path; reranking overhead is a paired in-process measurement.}
+\label{fig:prod}
+\end{figure*}
+
+The cold-start estimate rests on only 20 samples, and the warm preference sample contains a 10.34-second outlier whose cause we could not establish. These numbers are useful operational evidence, not a stable latency guarantee. They also belong to the synthetic deployment, so they must not be presented as H\&M model latency.
+
+\subsection{Model footprint and measured inference cost}
+
+The hybrid item tower has one 128-dimensional FP32 correction vector for each of the 105,542 catalog articles plus the padding row. That table contains 13,509,504 parameters and occupies 54,038,016 bytes (51.53 MiB) before serialization. The exported FP32 item-embedding matrix has the same dimensions and raw size. Together these two arrays account for about 103.06 MiB if separately resident. This is a dimension-based storage estimate, not a measured checkpoint size or peak process-memory measurement; it excludes the HNSW graph, other tower and reranker weights, runtime tensors, and allocator overhead. Full H\&M checkpoint files remain in the authorized academic environment, and their serialized size and peak RAM were not recorded in the published artifacts. We did not measure cloud cost in dollars; our operational comparison reports measured request latency instead.
+
+\section{Limitations and Threats to Validity}
+
+\textbf{Offline labels.} We treat a purchase in the next seven days as relevance. That leaves out views, returns, satisfaction, margin, diversity, and longer-term value. The three cutoffs are adjacent weekly snapshots from one historical period, so performance may shift with seasonality or catalog drift.
+
+\textbf{Cold-start simulation.} The preference inputs are reconstructed from shoppers who already had interactions, so truly new shoppers are not represented in the preference cohort. Pulling a few metadata attributes from purchased products is only a proxy for style choices that a shopper reports. The mismatch between training and evaluation inputs, and the missing popularity correction in the preference loss, are plausible explanations for the failure, but confirming them would take controlled ablations.
+
+\textbf{Reranker diagnosis.} Using shared candidates shows that the reranker changes the ordering rather than the recall. This experiment does not, however, isolate whether the decline comes from feature quality, negative sampling, calibration, or the pointwise objective. We do not claim that any one of these proposed causes has been confirmed.
+
+\textbf{New-item conclusions.} The hidden-only search is intentionally restricted. It measures whether item representations are meaningful when every candidate is new. It does not represent normal full-catalog recommendation, where competition with established products sharply lowers new-item recall.
+
+\textbf{Latency.} The academy's in-process timings and the hosted client round trips include different components, so they must not be compared as if they were measured on the same path. The hosted measurements used concurrency one and a small sample, particularly for cold starts. The public demo uses a synthetic catalog and synthetic models, so it cannot establish H\&M quality.
+
+\section{Conclusion}
+
+We set out to measure quality and latency across retrieval, reranking, and cold-start recommendation, instead of assuming that more neural stages would help. The hybrid two-tower model gives strong candidate recall compared with popularity, and metadata vectors let us retrieve withheld products when the search is limited to them. The reranker, however, reduced top-12 quality on the held-out test, and the preference encoder never came close to the trending baseline in simulated onboarding. HNSW is a successful efficiency trade-off: it substantially lowers in-process p95 while keeping near-exact neighbors. The hosted measurements add that service startup and network-path costs dominate the small reranking overhead. The main lesson is to keep the retrieval and approximate-search choices that worked, use simple fallbacks where they win, and ask for validation evidence before holding on to learned complexity.
+
+\section*{AI Assistance Disclosure}
+
+Generative AI tools assisted with software and documentation drafting and with editorial revisions to this manuscript. The authors reviewed the final text and take responsibility for the reported methods, results, and conclusions.
+
+\section*{Reproducibility and Artifacts}
+
+The project repository maintains the data contracts, preprocessing, metric definitions, and run instructions. The cited JSON reports hold the underlying measurements. The H\&M records and trained artifacts stay inside the authorized academic environment, while the public storefront uses synthetic data. All report figures are generated from the repository's recorded results.
+
+\begin{thebibliography}{11}
+\small
+\bibitem{hm}
+H\&M Group, ``H\&M Personalized Fashion Recommendations,'' Kaggle competition, 2022. [Online]. Available: \url{https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations}.
+
+\bibitem{hmrules}
+Kaggle, ``H\&M Personalized Fashion Recommendations: Rules and data access,'' 2022. [Online]. Available: \url{https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/rules}.
+
+\bibitem{yi}
+X. Yi, J. Yang, L. Hong, D. Z. Cheng, L. Heldt, A. Kumthekar, Z. Zhao, L. Wei, and E. Chi, ``Sampling-bias-corrected neural modeling for large corpus item recommendations,'' in \emph{Proc. 13th ACM Conf. on Recommender Systems}, 2019, pp. 269--277, doi: 10.1145/3298689.3346996.
+
+\bibitem{faiss}
+J. Johnson, M. Douze, and H. J\'egou, ``Billion-scale similarity search with GPUs,'' \emph{arXiv:1702.08734}, 2017.
+
+\bibitem{hnsw}
+Y. A. Malkov and D. A. Yashunin, ``Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 42, no. 4, pp. 824--836, 2020, doi: 10.1109/TPAMI.2018.2889473.
+
+\bibitem{tower}
+Team 12, ``Part 1 item tower and withheld-item results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part1_results.json}.
+
+\bibitem{retrievaltest}
+Team 12, ``Part 2 hybrid retrieval test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part2_retrieval_test_hybrid.json}.
+
+\bibitem{rerank}
+Team 12, ``Part 3 reranker held-out test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part3_reranker_test.json}.
+
+\bibitem{cold}
+Team 12, ``Part 4 cold-start test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part4_cold_start_test.json}.
+
+\bibitem{ann}
+Team 12, ``Exact and HNSW retrieval validation,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/inference_validation_ef1024.json}.
+
+\bibitem{prod}
+Team 12, ``Hosted production latency measurements,'' project evaluation artifact, Dec. 18, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/production_latency.json}.
+\end{thebibliography}
+
+\end{document}

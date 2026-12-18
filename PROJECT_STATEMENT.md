@@ -1,56 +1,48 @@
 # Two-Stage Fashion Recommendation Engine
 
-**AI Academy Deep Learning Final Project · Team 12**
+**AI Academy Deep Learning Cohort II · Team 12**
 
-**Industry** — E-commerce
+**Industry:** E-commerce
 
-**Focus** — Recommender systems, neural retrieval and ranking, full-stack development, and MLOps
+**Focus:** Recommender systems, neural retrieval and ranking, full-stack development, and MLOps
 
-## Project statement
+## Project status
 
-We will build and deploy a fashion discovery storefront that recommends products based on a shopper’s preferences and recent activity. A two-tower neural network will retrieve relevant products from the catalog, and a lightweight neural reranker will select the top 12. The storefront will include a recommendation lab that compares trending products, retrieval-only results, and reranked results for the same shopper.
+The project delivered a two-stage fashion recommendation pipeline, offline H&M evaluations, a cold-start inference path, and a live storefront demo. The academic results are mixed: retrieval improved over recent popularity, but the neural reranker reduced top-12 quality, and the learned preference encoder did not beat simple cold-start baselines. These findings are part of the outcome, not evidence that every initial hypothesis succeeded.
 
-Our research question is **how much does neural reranking improve top-12 recommendation quality over two-tower retrieval, and what does it cost in response time?** We will answer it through offline replay on the H&M dataset and end-to-end latency measurements on the hosted storefront.
+The **offline research** uses H&M transaction and article metadata. The **public storefront** uses a synthetic catalog, simulated interactions, and synthetic model artifacts. H&M records and H&M-trained artifacts remain in the authorized academic environment and are not served by the public demo.
 
-## Product scope
+## Research question and methodology
 
-- **Storefront.** Browse and filter the catalog, open product pages, save favorites, and explore **For You** and **Similar Items** recommendations.
-- **New-shopper experience.** Show trending products to guests. As shoppers select styles or save products, use those signals to personalize the feed. Persist preferences and favorites across visits in the same browser.
-- **Recommendation lab.** Compare the three recommendation methods for the same shopper and display offline quality metrics, cold-start results, and measured API latency.
+The central question was whether neural reranking improves top-12 recommendation quality over two-tower retrieval, and what the added stages cost. Supporting experiments tested metadata representations for unseen products, simulated onboarding preferences against simple baselines, and approximate FAISS search against exact retrieval.
 
-## Model and data
+The H&M evaluation uses chronological seven-day purchase windows with cutoffs on September 2, 9, and 16, 2020. Each split uses only purchases strictly before its cutoff. The final September 16–22 test week was held out for reporting. Metrics include Recall@200, NDCG@12, and MAP@12. Hosted latency was measured separately on the synthetic storefront and must not be interpreted as H&M model-serving latency.
 
-1. **Candidate retrieval.** Train a PyTorch two-tower model on purchase histories and article metadata. The shopper tower encodes recent item history or selected style preferences. The item tower encodes products from their metadata. Precompute item embeddings and use a FAISS approximate nearest-neighbor index to retrieve up to 200 candidates per request.
-2. **Neural reranking.** Train a small multilayer perceptron on candidates produced by the retrieval stage. It combines the retrieval score with features such as category affinity and recent item popularity, then returns the top 12 products. Generate training candidates from chronological snapshots so features and retrieval models use only information available at each cutoff.
+## Delivered system
 
-The academic experiments will use **H&M Personalized Fashion Recommendations** transactions and article metadata. The public storefront will use a synthetic catalog, simulated interaction histories, and models trained on those histories. H&M data and its training artifacts will stay in the authorized academic environment. [Kaggle dataset](https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/data) · [Competition rules](https://www.kaggle.com/c/h-and-m-personalized-fashion-recommendations/rules)
+1. **Data and item representations.** Prepared temporal splits, built popularity baselines, and trained item-ID, metadata, and hybrid item towers. The withheld-product experiment measured both hidden-only retrieval and competition in the full catalog.
+2. **Personalized retrieval.** Trained a shopper tower and used FAISS to retrieve up to 200 candidates from a shared, normalized embedding space.
+3. **Neural reranking.** Trained a lightweight MLP using retrieval score, recent item popularity, and shopper category affinity to produce a top-12 ordering.
+4. **Cold-start and unified inference.** Added a preference encoder for selected metadata and favorite-item vectors, category matching, a pre-cutoff trending fallback, and warm/cold request routing.
+5. **Synthetic storefront and operations.** Delivered a Cloudflare Worker/D1 storefront with an inference service, product browsing, favorites, preferences, a recommendation lab, and operational smoke/outage/latency checks.
 
-## Architecture and deployment
+See the [root README](README.md) for the architecture and results snapshot, and the [project report](report/report.pdf) for methodology, analysis, citations, and limitations.
 
-| Component                   | Implementation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Custom domain and HTTPS     | Attach the team’s domain or a subdomain to the storefront Worker as a Cloudflare Custom Domain. Cloudflare provisions the DNS records and TLS certificate. [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)                                                                                                                                                                                                                                    |
-| Storefront and API          | One Cloudflare Worker serves the React and TypeScript build as static assets and handles `/api` routes on the same domain. The API supports catalog browsing, recommendations, similar items, preferences, favorites, and interaction events. [Workers static assets](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)                                                                                                                                         |
-| Application database        | Cloudflare D1 stores the synthetic catalog, shopper sessions, preferences, favorites, and interaction events. The Worker accesses the database through a D1 binding. The repository will include schema migrations and a demo seed script. [Cloudflare D1](https://developers.cloudflare.com/d1/)                                                                                                                                                                                                       |
-| Training and offline replay | Use PyTorch and the academy GPU through Slurm for academic training runs. Version the weights, FAISS index, feature configuration, and evaluation results together.                                                                                                                                                                                                                                                                                                                                     |
-| Live inference              | A FastAPI service on **Modal Starter** runs on two CPU cores with 4 GiB of memory and loads the PyTorch models and FAISS index at startup. The Worker calls it over HTTPS using credentials stored as Worker secrets. The service returns ranked product IDs, and the storefront matches them to the catalog served by the Worker from D1. [Modal web endpoints](https://modal.com/docs/guide/webhooks) · [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) |
+## Main findings
 
-We will aim to keep the demo within the Cloudflare Workers and D1 free tiers and Modal Starter’s included compute credits. The Modal CPU container scales to zero after idle periods. A recommendation request before the presentation can warm it up. Domain registration is a separate cost if the team needs to register a domain. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) · [Modal pricing](https://modal.com/pricing)
+| Evaluation | Result |
+|---|---|
+| Hybrid retrieval on the H&M test week | Recall@200 **0.2309**, compared with **0.1808** for seven-day popularity. |
+| Reranking the same candidate set | NDCG@12 fell from **0.02628** to **0.02200** and MAP@12 from **0.01484** to **0.01248**. The reranker did not improve this held-out result. |
+| Simulated H&M onboarding | Trending outperformed the preference encoder: Recall@200 **0.1820 vs. 0.0288**. Category matching also exceeded the encoder. The cohort was simulated from shoppers with pre-cutoff purchase histories, not genuinely new shoppers. |
+| Withheld products | Metadata Recall@200 was **0.3132** when searching only hidden items, but **0.0335** when those items competed in the full catalog. |
+| Approximate search | HNSW with `efSearch=1024` retained 99.996% of exact history neighbors and 97.63% of preference neighbors while reducing measured in-process p95 search latency. |
 
-## Evaluation
+## Remaining work and interpretation
 
-We will replay held-out seven-day purchase windows. For each window, shopper histories, item popularity, and other model features will use data available before the cutoff. We will compare recent popularity, two-tower retrieval, and retrieval plus neural reranking on the same evaluation windows and shoppers. The two model variants will use the same candidate sets so the ranking comparison isolates the effect of the reranker. [Kaggle evaluation protocol](https://www.kaggle.com/c/h-and-m-personalized-fashion-recommendations/)
+- The reranker should only be retained if a new validation experiment establishes a benefit. The current result does not isolate whether the regression came from features, sampling, calibration, or objective mismatch.
+- The preference encoder needs a controlled validation ablation with training inputs matched to sparse onboarding fields and with/without popularity correction. Current evidence supports trending for guests and category matching as the stronger simple personalized baseline.
+- The onboarding evaluation reconstructs preferences from existing histories; it is not a direct study of truly new shoppers entering their own choices.
+- The public storefront is a systems demonstration on synthetic data. Its measurements do not establish H&M recommendation quality or a stable production latency guarantee.
 
-| Measure            | What we will report                                                                                                                                                                |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recall@200         | The share of relevant purchases captured in the retrieval candidate set.                                                                                                           |
-| NDCG@12 and MAP@12 | Top-12 ranking quality for each method and the change from adding the reranker.                                                                                                    |
-| Cold-start quality | Results for shoppers with no or limited purchase history, plus a controlled test on catalog items with no training interactions.                                                   |
-| p95 API latency    | The 95th-percentile round-trip time from a client to the Cloudflare API and back, including D1 and Modal. Report warm requests and cold starts separately at a stated concurrency. |
-
-## Deliverables and completion criteria
-
-1. A live storefront on the custom HTTPS domain that persists a shopper’s preferences and favorites in D1 and serves top-12 recommendations through Modal.
-2. A recommendation lab that compares all three methods and presents the measured quality and latency trade-offs.
-3. Reproducible training and offline replay scripts, versioned model and index artifacts, and an evaluation report with cold-start and latency results.
-4. A repository with the storefront, Worker API, inference service, D1 migrations, synthetic seed data, and instructions for local development and deployment.
+Reproduction instructions, result artifacts, API details, and deployment checks are linked from the [root README](README.md). Access to the academic H&M dataset and training environment is required to reproduce the H&M experiments.
