@@ -32,6 +32,7 @@
 \begin{abstract}
 This project asks whether neural candidate retrieval and reranking really improve fashion recommendations, how much item metadata helps with products the model has never seen, and what personalization can do for shoppers who have no history. We evaluate chronological seven-day purchase windows from the H\&M Personalized Fashion Recommendations data, and we deploy a separate storefront built on synthetic data. Our methodology compares item-tower variants against a recent-popularity baseline, retrieval-only lists against reranked lists on shared candidates, simulated onboarding against simple baselines, and exact FAISS search against approximate search. Hybrid retrieval reaches Recall@200 of 0.2309 on the held-out H\&M week. A clean-checkout reproduction completed in 8 min 36 s on Academy GPU infrastructure and reached Recall@200 of 0.2336, with the same relative ordering of popularity, retrieval, and reranking. Retrieval beats popularity on top-12 quality, but the neural reranker lowers NDCG@12 by 16.3\% and MAP@12 by 15.9\%. In simulated onboarding, seven-day trending clearly outperforms the learned preference encoder. The strongest positive findings are that metadata representations can retrieve deliberately withheld products when search is restricted to them, and that HNSW cuts in-process p95 latency while keeping almost all of the exact neighbors. Taken together, the results show that a working multi-stage system does not guarantee that every stage adds value. How well the training signals line up, how candidates compete with one another, and what the whole service costs end to end decide what works in practice.
 Code and project artifacts: \url{https://github.com/ParvinSalahov/deep-learning-final-project/tree/v1.0-final}.
+Live demonstration: \url{https://wearelan.store/}
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -220,6 +221,8 @@ At concurrency one, the hosted synthetic service's warm p95 round trips are 883 
 \end{figure*}
 
 The cold-start estimate rests on only 20 samples, and the warm preference sample contains a 10.34-second outlier whose cause we could not establish. These numbers are useful operational evidence, not a stable latency guarantee. They also belong to the synthetic deployment, so they must not be presented as H\&M model latency.
+
+Recommendation Lab: \url{https://wearelan.store/lab}.
 
 \subsection{Model footprint and measured inference cost}
 
