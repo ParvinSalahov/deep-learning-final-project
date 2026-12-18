@@ -42,7 +42,9 @@ mlruns/
 Thumbs.db
 data/raw/
 data/processed/
-runs/
+/runs/*
+!/runs/exports/
+/demo/runs/
 *.pt
 *.pth
 *.index
