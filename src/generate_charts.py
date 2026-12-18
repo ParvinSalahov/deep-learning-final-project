@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")  # Write PNGs without a GUI or Tcl/Tk runtime.
 import matplotlib.pyplot as plt
 
 FIG_DIR = Path("report/figures")
@@ -69,38 +72,60 @@ def chart_faiss():
     plt.close(fig)
 
 
-# 4. Production Latency (Modal HTTPS API)
 def chart_production_latency():
-    path = Path("report/production_latency.json")
-    if not path.exists():
-        print("Skipping production latency chart: report/production_latency.json not found.")
-        return
-    data = json.loads(path.read_text(encoding="utf-8"))
+    """Show network and model measurements on separate scales."""
+    data = json.loads(Path("report/production_latency.json").read_text(encoding="utf-8"))
     warm = data["warm_requests"]
-    names = list(warm.keys())
-    avg = [warm[n]["avg_ms"] for n in names]
-    p50 = [warm[n]["p50_ms"] for n in names]
-    p95 = [warm[n]["p95_ms"] for n in names]
+    cold = data["cold_start"]
+    paired = data["reranking_overhead"]["additional"]
+    ink, wine, muted = "#302431", "#8C294A", "#625661"
+    fig = plt.figure(figsize=(10, 5.8), dpi=180)
+    fig.text(.05, .91, "Production latency", weight="bold", size=20, color=ink)
+    fig.text(.05, .85, f"Cloudflare Worker → D1 → Modal CPU     /     {data['model_version']}"
+             f"     /     Concurrency {data['concurrency']}", color=muted, size=10)
 
-    x = range(len(names))
-    w = 0.25
-    fig, ax = plt.subplots(figsize=(7.2, 4.2))
-    ax.bar([i - w for i in x], avg, width=w, label="Avg (ms)", color="#0ea5e9")
-    ax.bar(list(x), p50, width=w, label="p50 (ms)", color="#10b981")
-    ax.bar([i + w for i in x], p95, width=w, label="p95 (ms)", color="#ef4444")
-    ax.set_xticks(list(x))
-    ax.set_xticklabels([n.capitalize() for n in names])
-    ax.set_ylabel("Latency (ms)")
-    ax.set_title("Production API Latency (Warm Modal Requests)")
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "production_latency.png")
+    ax = fig.add_axes([.18, .22, .39, .44])
+    fig.text(.05, .735, "Warm requests", weight="bold", size=13, color=ink)
+    names = ["history", "preferences", "guest"]
+    for i, name in enumerate(names):
+        for shift, metric, color in [(.155, "p50_ms", "#23766F"), (-.155, "p95_ms", wine)]:
+            value = warm[name][metric]
+            ax.barh(2-i+shift, value, height=.27, color=color)
+            ax.text(value, 2-i+shift, f"  {value:,.0f}", va="center", color=ink, size=9)
+    ax.set_yticks([2, 1, 0], ["History", "Preferences", "Guest"])
+    ax.set_xlim(0, max(w["p95_ms"] for w in warm.values()) * 1.25)
+    ax.grid(False)
+    ax.xaxis.grid(True, alpha=.18)
+    ax.set_axisbelow(True)
+    ax.spines[:].set_visible(False)
+    ax.tick_params(length=0, colors=muted, labelsize=9, pad=6)
+    ax.set_xlabel("Round trip (ms)", color=muted, size=9)
+    fig.text(.40, .735, "■  p50", color="#23766F", size=10)
+    fig.text(.49, .735, "■  p95", color=wine, size=10)
+    for y, title, sample, scale, unit, detail in [
+        (.735, "Cold start", cold, 1000, "s", "History · confirmed starts"),
+        (.405, "Reranking overhead", paired, 1, "ms", "Paired model timings"),
+    ]:
+        fig.text(.635, y, title, size=13, weight="bold", color=ink)
+        fig.text(.635, y-.093, f"{sample['p95_ms']/scale:,.2f} {unit}  p95",
+                 size=18, weight="bold", color=wine)
+        fig.text(.635, y-.15, f"{sample['p50_ms']/scale:,.2f} {unit}  p50", size=10, color=ink)
+        fig.text(.635, y-.21, f"{detail}  (n={sample['n_requests']})", size=9, color=muted)
+    fig.text(.05, .045, f"{warm['history']['n_requests']} warm requests per profile. "
+             "Cold starts include network time. Reranking overhead excludes network time.",
+             size=9, color=muted)
+    fig.savefig(FIG_DIR / "production_latency.png", facecolor="white")
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    chart_quality()
-    chart_cold_start()
-    chart_faiss()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--latency-only", action="store_true")
+    if not parser.parse_args().latency_only:
+        chart_quality()
+        chart_cold_start()
+        chart_faiss()
     chart_production_latency()
     print(f"Charts saved to {FIG_DIR}/")

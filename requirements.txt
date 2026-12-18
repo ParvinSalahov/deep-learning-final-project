@@ -7,3 +7,5 @@ pandas
 PyYAML
 scikit-learn
 pytest
+matplotlib>=3.7
+modal>=1.1,<2
