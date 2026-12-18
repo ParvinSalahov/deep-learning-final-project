@@ -22,7 +22,7 @@
 
 \title{Two-Stage Fashion Recommendation: An Analysis of Retrieval, Ranking, and Cold-Start Trade-offs}
 \author{
-\IEEEauthorblockN{Teymur Alasgarov, Mahammad Javadzade, Parvin Salahov, and Davud Vahidov}
+\IEEEauthorblockN{Alasgarov, Teymur \quad Javadzade, Mahammad \quad Salahov, Parvin \quad Vahidov, Davud}
 \IEEEauthorblockA{AI Academy Deep Learning Cohort II}
 }
 
@@ -30,8 +30,9 @@
 \maketitle
 
 \begin{abstract}
-This project asks whether neural candidate retrieval and reranking really improve fashion recommendations, how much item metadata helps with products the model has never seen, and what personalization can do for shoppers who have no history. We evaluate chronological seven-day purchase windows from the H\&M Personalized Fashion Recommendations data, and we deploy a separate storefront built on synthetic data. Our methodology compares item-tower variants against a recent-popularity baseline, retrieval-only lists against reranked lists on shared candidates, simulated onboarding against simple baselines, and exact FAISS search against approximate search. Hybrid retrieval reaches Recall@200 of 0.2309 on the held-out H\&M week. Retrieval also beats popularity on top-12 quality, but the neural reranker then lowers NDCG@12 by 16.3\% and MAP@12 by 15.9\%. In simulated onboarding, seven-day trending clearly outperforms the learned preference encoder. The strongest positive findings are that metadata representations can retrieve deliberately withheld products when search is restricted to them, and that HNSW cuts in-process p95 latency while keeping almost all of the exact neighbors. Taken together, the results show that a working multi-stage system does not guarantee that every stage adds value. How well the training signals line up, how candidates compete with one another, and what the whole service costs end to end decide what works in practice.
-Code and project artifacts: \url{https://github.com/ParvinSalahov/deep-learning-final-project}.
+This project asks whether neural candidate retrieval and reranking really improve fashion recommendations, how much item metadata helps with products the model has never seen, and what personalization can do for shoppers who have no history. We evaluate chronological seven-day purchase windows from the H\&M Personalized Fashion Recommendations data, and we deploy a separate storefront built on synthetic data. Our methodology compares item-tower variants against a recent-popularity baseline, retrieval-only lists against reranked lists on shared candidates, simulated onboarding against simple baselines, and exact FAISS search against approximate search. Hybrid retrieval reaches Recall@200 of 0.2309 on the held-out H\&M week. A clean-checkout reproduction completed in 8 min 36 s on Academy GPU infrastructure and reached Recall@200 of 0.2336, with the same relative ordering of popularity, retrieval, and reranking. Retrieval beats popularity on top-12 quality, but the neural reranker lowers NDCG@12 by 16.3\% and MAP@12 by 15.9\%. In simulated onboarding, seven-day trending clearly outperforms the learned preference encoder. The strongest positive findings are that metadata representations can retrieve deliberately withheld products when search is restricted to them, and that HNSW cuts in-process p95 latency while keeping almost all of the exact neighbors. Taken together, the results show that a working multi-stage system does not guarantee that every stage adds value. How well the training signals line up, how candidates compete with one another, and what the whole service costs end to end decide what works in practice.
+Code and project artifacts: \url{https://github.com/ParvinSalahov/deep-learning-final-project/tree/v1.0-final}.
+Live demonstration: \url{https://wearelan.store/}
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -109,6 +110,30 @@ Method & NDCG@12 & MAP@12 \\
 Seven-day popularity & 0.01576 & 0.00875 \\
 Two-tower retrieval & \textbf{0.02628} & \textbf{0.01484} \\
 Retrieval + reranker & 0.02200 & 0.01248 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The headline pipeline was also rerun from a clean checkout in 8 min 36 s on
+Academy GPU infrastructure. Table~\ref{tab:reproduction} compares the original
+archived values with this reproduced run. Absolute metrics shifted modestly,
+as expected with stochastic training, but the ordering of popularity,
+retrieval, and reranking remained the same: retrieval was strongest, followed
+by reranking, then popularity.
+
+\begin{table}[!t]
+\centering
+\caption{Original and clean-checkout reproduced H\&M test metrics.}
+\label{tab:reproduction}
+\begin{tabular}{lrr}
+\toprule
+Metric & Original & Reproduced \\
+\midrule
+Recall@200 & 0.230874 & 0.233625 \\
+Retrieval NDCG@12 & 0.026282 & 0.027532 \\
+Retrieval MAP@12 & 0.014843 & 0.015585 \\
+Reranked NDCG@12 & 0.022001 & 0.024127 \\
+Reranked MAP@12 & 0.012477 & 0.013576 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -197,9 +222,34 @@ At concurrency one, the hosted synthetic service's warm p95 round trips are 883 
 
 The cold-start estimate rests on only 20 samples, and the warm preference sample contains a 10.34-second outlier whose cause we could not establish. These numbers are useful operational evidence, not a stable latency guarantee. They also belong to the synthetic deployment, so they must not be presented as H\&M model latency.
 
+Recommendation Lab: \url{https://wearelan.store/lab}.
+
 \subsection{Model footprint and measured inference cost}
 
-The hybrid item tower has one 128-dimensional FP32 correction vector for each of the 105,542 catalog articles plus the padding row. That table contains 13,509,504 parameters and occupies 54,038,016 bytes (51.53 MiB) before serialization. The exported FP32 item-embedding matrix has the same dimensions and raw size. Together these two arrays account for about 103.06 MiB if separately resident. This is a dimension-based storage estimate, not a measured checkpoint size or peak process-memory measurement; it excludes the HNSW graph, other tower and reranker weights, runtime tensors, and allocator overhead. Full H\&M checkpoint files remain in the authorized academic environment, and their serialized size and peak RAM were not recorded in the published artifacts. We did not measure cloud cost in dollars; our operational comparison reports measured request latency instead.
+Table~\ref{tab:footprint} reports measured artifact sizes and peak inference memory for the academic H\&M model and local synthetic Docker deployment. The synthetic bundle includes 3.32 MiB of neural checkpoints; peak RSS was measured during initialization and inference on two CPU cores.
+
+\begin{table}[!t]
+\centering
+\caption{Measured model artifacts and local Docker inference footprint.}
+\label{tab:footprint}
+\begin{tabularx}{\columnwidth}{Xr}
+\toprule
+Component or measurement & Value \\
+\midrule
+H\&M neural checkpoints & 89.2 MiB \\
+H\&M checkpoints + FAISS index & 168.2 MiB \\
+Synthetic neural checkpoints & 3.32 MiB \\
+Complete synthetic deployment bundle & 7.78 MiB \\
+Peak inference process memory (RSS) & 364.09 MiB \\
+CPU allocation & 2 cores \\
+Measurement environment & Local Docker \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Artifact sizes are file measurements; peak RSS is a process measurement. We
+did not measure cloud cost in dollars, so operational comparisons use measured
+request latency instead.
 
 \section{Limitations and Threats to Validity}
 
@@ -223,7 +273,7 @@ Generative AI tools assisted with software and documentation drafting and with e
 
 \section*{Reproducibility and Artifacts}
 
-The project repository maintains the data contracts, preprocessing, metric definitions, and run instructions. The cited JSON reports hold the underlying measurements. The H\&M records and trained artifacts stay inside the authorized academic environment, while the public storefront uses synthetic data. All report figures are generated from the repository's recorded results.
+The repository includes \texttt{src/reproduce.py}, which reruns the headline H\&M retrieval and reranking experiment from a clean run directory, and archived JSON snapshots for the original runs. We successfully ran the headline pipeline from a clean checkout in 8 min 36 s on Academy GPU infrastructure; the reproduced metrics are reported beside the original results in Table~\ref{tab:reproduction}. The values differ modestly because training is stochastic, while the ordering among popularity, retrieval, and reranking is consistent. A fresh run requires authorized access to the Kaggle data and the compute environment described in the repository instructions. The H\&M records and trained artifacts stay inside the authorized academic environment, while the public storefront uses synthetic data. All report figures are generated from the repository's recorded results.
 
 \begin{thebibliography}{11}
 \small
@@ -243,22 +293,22 @@ J. Johnson, M. Douze, and H. J\'egou, ``Billion-scale similarity search with GPU
 Y. A. Malkov and D. A. Yashunin, ``Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 42, no. 4, pp. 824--836, 2020, doi: 10.1109/TPAMI.2018.2889473.
 
 \bibitem{tower}
-Team 12, ``Part 1 item tower and withheld-item results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part1_results.json}.
+Team 12, ``Part 1 item tower and withheld-item results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/v1.0-final/report/part1_results.json}.
 
 \bibitem{retrievaltest}
-Team 12, ``Part 2 hybrid retrieval test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part2_retrieval_test_hybrid.json}.
+Team 12, ``Part 2 hybrid retrieval test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/v1.0-final/report/part2_retrieval_test_hybrid.json}.
 
 \bibitem{rerank}
-Team 12, ``Part 3 reranker held-out test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part3_reranker_test.json}.
+Team 12, ``Part 3 reranker held-out test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/v1.0-final/report/part3_reranker_test.json}.
 
 \bibitem{cold}
-Team 12, ``Part 4 cold-start test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/part4_cold_start_test.json}.
+Team 12, ``Part 4 cold-start test results,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/v1.0-final/report/part4_cold_start_test.json}.
 
 \bibitem{ann}
-Team 12, ``Exact and HNSW retrieval validation,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/inference_validation_ef1024.json}.
+Team 12, ``Exact and HNSW retrieval validation,'' project evaluation artifact, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/v1.0-final/report/inference_validation_ef1024.json}.
 
 \bibitem{prod}
-Team 12, ``Hosted production latency measurements,'' project evaluation artifact, Dec. 18, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/main/report/production_latency.json}.
+Team 12, ``Hosted production latency measurements,'' project evaluation artifact, Dec. 18, 2026. [Online]. Available: \url{https://github.com/ParvinSalahov/deep-learning-final-project/blob/v1.0-final/report/production_latency.json}.
 \end{thebibliography}
 
 \end{document}
