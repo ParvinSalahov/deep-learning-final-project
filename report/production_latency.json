@@ -1,0 +1,59 @@
+{
+  "timestamp_utc": "2026-12-18T12:39:06.147140+00:00",
+  "endpoint": "https://parvinsalahov--fashion-recsys-api-fastapi-app.us-east.modal.run",
+  "model_version": "synthetic-v1",
+  "cold_start": {
+    "first_request_ms": 4385.81,
+    "note": "Reflects a true Modal cold start only if the container was scaled to zero before running."
+  },
+  "warm_requests": {
+    "guest": {
+      "n_requests": 30,
+      "errors": 0,
+      "avg_ms": 214.59,
+      "p50_ms": 205.43,
+      "p95_ms": 293.9,
+      "min_ms": 193.73,
+      "max_ms": 300.77
+    },
+    "history": {
+      "n_requests": 30,
+      "errors": 0,
+      "avg_ms": 207.48,
+      "p50_ms": 202.57,
+      "p95_ms": 244.36,
+      "min_ms": 192.35,
+      "max_ms": 272.57
+    },
+    "preferences": {
+      "n_requests": 30,
+      "errors": 0,
+      "avg_ms": 217.97,
+      "p50_ms": 204.64,
+      "p95_ms": 300.8,
+      "min_ms": 196.92,
+      "max_ms": 344.21
+    }
+  },
+  "reranking_overhead": {
+    "retrieval_in_process": {
+      "n_requests": 30,
+      "errors": 0,
+      "avg_ms": 1.16,
+      "p50_ms": 1.12,
+      "p95_ms": 1.4,
+      "min_ms": 0.86,
+      "max_ms": 1.52
+    },
+    "reranked_in_process": {
+      "n_requests": 30,
+      "errors": 0,
+      "avg_ms": 1.16,
+      "p50_ms": 1.12,
+      "p95_ms": 1.4,
+      "min_ms": 0.86,
+      "max_ms": 1.52
+    },
+    "additional_avg_ms": 0.0
+  }
+}
