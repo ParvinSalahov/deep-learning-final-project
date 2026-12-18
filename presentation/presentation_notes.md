@@ -1,0 +1,18 @@
+# Presenter notes
+
+Use these as speaking prompts rather than a script to read verbatim. The narrative is: a sensible two-stage design produced mixed results, and the measurements tell us where to keep complexity and where not to.
+
+1. **Opening:** “ÉLAN is our two-stage fashion recommendation system. We wanted to test whether learned retrieval and reranking could improve product recommendations, and whether a separate live demo could make the idea tangible.”
+2. **Two jobs:** “A recommender first narrows a huge catalog, then decides what to show first. We retrieve up to 200 candidates and rerank those same candidates to return 12, which lets us measure each stage separately.”
+3. **Deep learning architecture:** “The item and shopper towers map products and purchase histories into a shared, normalized 128-dimensional space. Contrastive training pulls relevant pairs together. FAISS searches that space, then a small MLP reranks the retrieved candidates. The reranker is an experiment, not an automatic improvement—we'll see its measured effect later.”
+4. **Fair test:** “We moved forward in time rather than randomly shuffling purchases. At each date, the model only sees past behavior and predicts the next week. The storefront latency results are a separate synthetic-data experiment.”
+5. **Retrieval:** “The two-tower list improves both top-12 measures over recent popularity. That is meaningful for this offline task, but purchase prediction is not the same as measuring whether a person likes the recommendations.”
+6. **Reranking:** “The reranker saw the same 200 candidates as retrieval-only. So this drop is about ordering, not losing candidates. We can name plausible causes, but we did not isolate which one caused it.”
+7. **Unseen items:** “Metadata gives an ID-less product a useful representation. But when popular known items return to the competition, the unseen items rarely make the top 200. Capability to represent a product is not the same as exposure.”
+8. **Cold start:** “We hoped a learned preference encoder would personalize better. In this simulation, trending was much stronger. Also, the simulated choices came from people with purchase histories, so this is not a direct test of brand-new users.”
+9. **Search speed:** “HNSW preserved almost all exact neighbors and cut in-process p95. This was a useful engineering win, although it cannot improve the preference model's underlying relevance.”
+10. **Service latency:** “The storefront's warm requests take hundreds of milliseconds, cold starts take seconds, and reranking adds less than a millisecond. We should fix the path users wait on, not optimize a tiny stage first.”
+11. **Production architecture:** “This is a distinct product-demo stack: Next.js reaches the Cloudflare Worker, which protects secrets and connects D1 and Modal inference. The public deployment uses synthetic catalog and model data; the H&M artifacts remain in the authorized academic environment.”
+12. **Live demo:** “The storefront shows recommendations in a product-shopping context; the Recommendation Lab exposes more of the model behavior. The QR code opens the Lab. This demonstrates the interface and integration, not the H&M model's recommendation quality.”
+13. **Decision:** “Keep retrieval and HNSW, use trending for guests, and do not keep the reranker without a validation improvement. For preferences, first make training inputs look like the sparse choices users actually provide.”
+14. **Evidence and scope:** “The academic H&M results and hosted latency answer different questions. We report the negative results as well as the gains, and avoid claiming that a synthetic-data service demonstrates H&M recommendation quality.”

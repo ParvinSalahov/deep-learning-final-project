@@ -85,40 +85,8 @@ Only use a model on a split if it was trained on that same folder's `train_` fil
 
 Always take the item and shopper towers from the same `towers.pt`. Vectors from different training runs are not comparable.
 
-## Suggested changes to src/train.py (Part 2)
+## Part 2: shopper tower and retrieval
 
-On the test week, `train.py` currently scores 0.060 Recall@200, below the popularity baseline. With the changes below it scores 0.232.
+The earlier proposed `src/train.py` patch is obsolete: the current trainer uses the configured split, hybrid item tower, and popularity-corrected in-batch contrastive objective. The held-out hybrid retrieval run reached Recall@200 **0.2309** across 68,984 shoppers. The detailed [Part 2 test artifact](../report/part2_retrieval_test_hybrid.json) records exact, IVF, and HNSW retrieval results.
 
-The main cause is the loss. Best-sellers appear as wrong answers far more often than other items, so the model learns to avoid them. Subtracting `log_share` cancels that out.
-
-```diff
-+from item_tower import build_item_tower
-...
--    item_tower = ItemEmbeddingTower(num_items=num_items, embed_dim=embed_dim).to(device)
-+    item_tower = build_item_tower("hybrid", embed_dim=embed_dim).to(device)
-+    counts = torch.bincount(torch.tensor([item for _, item in train_ds.samples]), minlength=num_items + 1)
-+    log_share = (counts / counts.sum()).clamp(min=1e-12).log().to(device)
-...
--                logits = (shopper_emb @ pos_item_emb.T) / temperature
-+                logits = (shopper_emb @ pos_item_emb.T) / temperature - log_share[pos_item_b]
-...
-     # Export all catalog item embeddings
-+    item_tower.eval()   # otherwise dropout distorts the exported vectors
-     with torch.no_grad():
-```
-
-In `configs/shopper_config.yaml`:
-
-```diff
--  processed_dir: "data/processed"
-+  processed_dir: "data/processed/test"
-...
--  batch_size: 256
--  lr: 0.001
--  epochs: 5
-+  batch_size: 4096
-+  lr: 0.002
-+  epochs: 4
-```
-
-After this, run `prepare_data.py` instead of `data.py`, which would overwrite the new splits.
+Use the current repository code and [temporal split contract](../configs/contract.yaml) rather than copying the old patch or configuration values from earlier drafts. The shared model/index artifacts and their hand-off to ranking and inference are listed below.

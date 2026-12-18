@@ -1,0 +1,383 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{xcolor}
+\usepackage{array}
+
+\definecolor{Ink}{HTML}{17283D}
+\definecolor{Teal}{HTML}{167C78}
+\definecolor{Coral}{HTML}{D45D55}
+\definecolor{Gold}{HTML}{C58A23}
+\definecolor{Mist}{HTML}{F3F6F8}
+\definecolor{Slate}{HTML}{596B7D}
+
+\setbeamercolor{normal text}{fg=Ink,bg=white}
+\setbeamercolor{frametitle}{fg=Ink,bg=white}
+\setbeamercolor{framesubtitle}{fg=Slate,bg=white}
+\setbeamercolor{structure}{fg=Teal}
+\setbeamercolor{block title}{fg=Ink,bg=Mist}
+\setbeamercolor{block body}{fg=Ink,bg=Mist}
+\setbeamercolor{alerted text}{fg=Coral}
+\setbeamercolor{author in head/foot}{fg=Slate,bg=white}
+\setbeamercolor{date in head/foot}{fg=Slate,bg=white}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\small,series=\normalfont}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\color{Teal}\small$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\color{Gold}\tiny$\bullet$}
+\setbeamertemplate{itemize/enumerate body begin}{\setlength{\itemsep}{0.3em}}
+
+% The original title template dropped \framesubtitle entirely, so none of the
+% subtitles were ever shown. This version renders them under the title.
+\makeatletter
+\setbeamertemplate{frametitle}{
+  \vspace{0.25em}
+  {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle\par}
+  \ifx\insertframesubtitle\@empty\else
+    \vspace{0.1em}
+    {\usebeamerfont{framesubtitle}\usebeamercolor[fg]{framesubtitle}\insertframesubtitle\par}
+  \fi
+  \vspace{0.2em}
+  {\color{Teal}\rule{\textwidth}{1.2pt}}
+}
+\makeatother
+
+\setbeamertemplate{footline}{
+  \leavevmode
+  \hbox{%
+    \begin{beamercolorbox}[wd=.76\paperwidth,ht=2.6ex,dp=1.1ex,sep=0pt,leftskip=1em]{author in head/foot}
+      \color{Slate}\scriptsize Team 12 \hspace{0.6em}\textbar\hspace{0.6em} H\&M recommendation study
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.24\paperwidth,ht=2.6ex,dp=1.1ex,sep=0pt,leftskip=0pt plus 1fil,rightskip=1em]{date in head/foot}
+      \color{Slate}\scriptsize \insertframenumber/\inserttotalframenumber
+    \end{beamercolorbox}%
+  }%
+}
+\setbeamersize{text margin left=0.65cm,text margin right=0.65cm}
+\setlength{\parskip}{0.35em}
+
+\newcommand{\source}[1]{\vfill{\color{Slate}\tiny Source: #1}}
+\newcommand{\metric}[3]{%
+  \begin{beamercolorbox}[wd=\linewidth,sep=0.65em,rounded=true]{block body}
+    {\color{Slate}\scriptsize #1}\\[0.2em]
+    {\color{#3}\Large\bfseries #2}
+  \end{beamercolorbox}
+}
+\newcommand{\callout}[2]{%
+  \begin{beamercolorbox}[wd=\linewidth,sep=0.6em,rounded=true]{block body}
+    {\color{Teal}\bfseries #1}\par
+    #2
+  \end{beamercolorbox}
+}
+
+\title{\'{E}LAN --- Two-Stage Fashion Recommendation System}
+\subtitle{What we learned building a two-stage fashion recommender}
+\author{Team 12}
+\institute{AI Academy Deep Learning Cohort II}
+\date{December 2026}
+
+\begin{document}
+
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[Ink] (current page.south west) rectangle (current page.north east);
+  \fill[Teal] (current page.south west) rectangle ([yshift=0.28cm]current page.south east);
+\end{tikzpicture}
+\vspace{0.8cm}
+{\color{white}\Large TEAM 12 \hfill \small AI ACADEMY \textbar{} DEEP LEARNING COHORT II}
+
+\vspace{1.35cm}
+{\color{white}\fontsize{30}{36}\selectfont\bfseries \'{E}LAN --- Two-Stage Fashion\\
+Recommendation System\par}
+\vspace{0.45cm}
+{\color{white!82}\Large The model retrieved better. The reranker made it worse.\par}
+\vfill
+{\color{white!72}\small H\&M purchase-prediction experiments \hspace{1em}|\hspace{1em} December 2026}
+\end{frame}
+
+\begin{frame}{A recommender has two different jobs}
+\framesubtitle{First find plausible products, then decide which ones deserve the top spots.}
+\vspace{0.4em}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=0.32cm,
+  box/.style={rounded corners=3pt,draw=Teal,thick,fill=Mist,minimum height=1.15cm,text width=2.8cm,align=center,font=\small},
+  arrow/.style={-{Stealth[length=2.5mm]},thick,draw=Slate}
+]
+\node[box] (shopper) {\textbf{Shopper signal}\\[-2pt]recent history or\\style choices};
+\node[box,right=of shopper] (vector) {\textbf{Shared vectors}\\[-2pt]shopper and item\\representations};
+\node[box,right=of vector] (retrieve) {\textbf{Retrieve}\\[-2pt]FAISS top 200};
+\node[box,right=of retrieve] (rank) {\textbf{Rank}\\[-2pt]rerank 200 candidates\\and return top 12};
+\draw[arrow] (shopper)--(vector);
+\draw[arrow] (vector)--(retrieve);
+\draw[arrow] (retrieve)--(rank);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.7em}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\callout{Question 1: did personalization find better candidates?}{We compared two-tower retrieval against a simple recent-popularity baseline.}
+\column{.48\textwidth}
+\callout{Question 2: did the extra complexity improve the final list?}{We tested reranking on the \emph{same} retrieved candidates, then looked at the cold-start and search-speed trade-offs.}
+\end{columns}
+\source{Project evaluation design; FAISS retrieval and reranker artifacts.}
+\end{frame}
+
+\begin{frame}{Deep Learning Architecture}
+\framesubtitle{Two towers learn a shared space; retrieval finds candidates before the reranker orders them.}
+\begin{columns}[T,onlytextwidth]
+\column{.47\textwidth}
+\callout{Item tower}{11 categorical metadata fields, approximate item age, and compact product text\\[0.35em]
+Produces an L2-normalized \textbf{128-dimensional item vector}}
+\vspace{0.45em}
+\callout{Shopper tower}{Up to 20 recent item vectors, shopper age, and club status\\[0.35em]
+Produces an L2-normalized \textbf{128-dimensional shopper vector}}
+\column{.49\textwidth}
+\callout{Training objective}{In-batch contrastive softmax aligns each shopper with a purchased item. Repeated and same-shopper purchases are masked as false negatives; the loss uses log-share correction.}
+\vspace{0.45em}
+\callout{Inference path}{Shopper vector \(\rightarrow\) FAISS inner-product search \(\rightarrow\) up to 200 candidates \(\rightarrow\) 3-feature neural MLP reranker \(\rightarrow\) top 12}
+\end{columns}
+\source{Project model configuration and inference pipeline; dimensions from \texttt{configs/contract.yaml}.}
+\end{frame}
+
+\begin{frame}{We tested against time, not just a random split}
+\framesubtitle{Every recommendation uses only what was known before its cutoff.}
+\begin{columns}[T,onlytextwidth]
+\column{.58\textwidth}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[Slate,thick,-{Stealth[length=2.5mm]}] (0,0)--(7.7,0);
+  \foreach \x/\cutdate/\cutlabel in {0.6/Sep 2/Reranker train,3.8/Sep 9/Validation,7/Sep 16/Final test} {
+    \fill[Teal] (\x,0) circle (3pt);
+    \node[align=center,anchor=south,font=\small\bfseries] at (\x,0.12) {\cutdate};
+    \node[align=center,anchor=north,font=\scriptsize,text=Slate] at (\x,-0.16) {\cutlabel};
+  }
+\end{tikzpicture}
+\vspace{0.7em}
+\begin{itemize}
+  \item Each cutoff predicts the following \textbf{seven days}.
+  \item Retrieval trains on the previous \textbf{four weeks}, which beat the two- and eight-week windows on validation.
+  \item The final held-out week has \textbf{68,984 shoppers}, and \textbf{5,572} of them had no prior purchases.
+\end{itemize}
+\column{.38\textwidth}
+\metric{Dataset scale}{31.8M purchases}{Teal}
+\vspace{0.35em}
+\metric{Catalog}{105,542 articles}{Ink}
+\vspace{0.35em}
+\metric{Shoppers}{1.37M customers}{Gold}
+\end{columns}
+\source{H\&M Personalized Fashion Recommendations dataset; project split and evaluation artifacts.}
+\end{frame}
+
+\begin{frame}{Retrieval earned its place}
+\framesubtitle{On the held-out week, the two-tower model beat recent popularity at the top 12.}
+\begin{columns}[T,onlytextwidth]
+\column{.64\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{../report/figures/quality_comparison.png}
+\column{.32\textwidth}
+\metric{NDCG@12 vs popularity}{+66.8\%}{Teal}
+\vspace{0.35em}
+\metric{MAP@12 vs popularity}{+69.7\%}{Teal}
+\vspace{0.5em}
+\small
+That's a real improvement on this offline purchase task. It doesn't prove that every customer will prefer the list.
+\end{columns}
+\source{Held-out H\&M test-week quality; 68,984 shoppers.}
+\end{frame}
+
+\begin{frame}{Then the reranker gave some of that gain back}
+\framesubtitle{The candidate pool stayed fixed. Only the ordering changed.}
+\begin{columns}[T,onlytextwidth]
+\column{.47\textwidth}
+\centering
+\begin{tabular}{lcc}
+\toprule
+ & \textbf{Retrieve} & \textbf{+ rerank}\\
+\midrule
+NDCG@12 & \textcolor{Teal}{\textbf{0.02628}} & 0.02200\\
+MAP@12  & \textcolor{Teal}{\textbf{0.01484}} & 0.01248\\
+\bottomrule
+\end{tabular}
+\vspace{1em}
+\metric{NDCG change}{$-$16.3\%}{Coral}
+\column{.48\textwidth}
+\callout{What we saw}{The reranker lowered both top-12 metrics on the same top-200 candidates. Candidate recall didn't change.}
+\vspace{0.5em}
+\callout{What we haven't proved}{Feature quality, negative sampling, calibration, or the training objective could each explain the drop. Our experiment didn't isolate the cause.}
+\end{columns}
+\source{Part 3 held-out reranker results; retrieval-only and reranked lists share candidates.}
+\end{frame}
+
+\begin{frame}{Metadata handles unseen items, but the catalog is crowded}
+\framesubtitle{Withheld-item search answers two different questions, depending on what else is in the pool.}
+\begin{columns}[T,onlytextwidth]
+\column{.57\textwidth}
+\centering
+\begin{tabular}{lrr}
+\toprule
+\textbf{Item tower} & \textbf{Full catalog} & \textbf{Hidden only}\\
+\midrule
+ID & 0.0000 & 0.0182\\
+Metadata & 0.0335 & \textcolor{Teal}{\textbf{0.3132}}\\
+Hybrid & 0.0258 & 0.3126\\
+\bottomrule
+\end{tabular}
+\vspace{0.8em}
+
+\small Recall@200 for the same hidden-item targets.
+\column{.39\textwidth}
+\callout{The encouraging result}{When every candidate was unseen, metadata retrieval found about 31\% of the targets. The ID-only tower was close to random.}
+\vspace{0.4em}
+\callout{The practical limit}{Across the full catalog, hidden-item recall dropped to 3.35\% for metadata, because popular established products compete for the same 200 slots.}
+\end{columns}
+\source{Part 1 withheld-product experiment; hidden-only search is a controlled capability test.}
+\end{frame}
+
+\begin{frame}{For cold-start shoppers, trending won}
+\framesubtitle{The learned preference route couldn't beat the simpler baselines in this simulation.}
+\begin{columns}[T,onlytextwidth]
+\column{.61\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{../report/figures/cold_start_performance.png}
+\column{.35\textwidth}
+\metric{Trending Recall@200}{0.1820}{Teal}
+\vspace{0.25em}
+\metric{Category matching}{0.0346}{Gold}
+\vspace{0.25em}
+\metric{Preference encoder}{0.0288}{Coral}
+\end{columns}
+\vspace{0.3em}
+\small
+\textcolor{Coral}{\textbf{Important caveat:}} the onboarding choices were simulated from shoppers who already had purchase history, so they aren't real new-user preferences.
+\source{Part 4 simulated onboarding test; 63,412 eligible shoppers; all features pre-cutoff.}
+\end{frame}
+
+\begin{frame}{Approximate search was a clean efficiency win}
+\framesubtitle{HNSW kept nearly all exact neighbors and cut in-process p95 time.}
+\begin{columns}[T,onlytextwidth]
+\column{.58\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.63\textheight,keepaspectratio]{../report/figures/faiss_accuracy_vs_speed.png}
+\column{.38\textwidth}
+\metric{History neighbor overlap}{99.996\%}{Teal}
+\vspace{0.25em}
+\metric{History p95}{7.29 $\rightarrow$ 4.89 ms}{Teal}
+\vspace{0.25em}
+\metric{Preference p95}{6.22 $\rightarrow$ 4.45 ms}{Teal}
+\end{columns}
+\vspace{0.3em}
+\small
+Neighbor overlap for preference queries was \textbf{97.63\%}.
+This is single-request, in-process validation, not hosted API latency, and faster search doesn't close the preference model's relevance gap.
+\source{Exact versus HNSW validation, efSearch=1024.}
+\end{frame}
+
+\begin{frame}{In the storefront, the model wasn't the bottleneck}
+\framesubtitle{Service overhead and cold starts cost far more than reranking did.}
+\begin{columns}[T,onlytextwidth]
+\column{.64\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{../report/figures/production_latency.png}
+\column{.32\textwidth}
+\metric{Warm p95}{0.73--0.91 s}{Gold}
+\vspace{0.25em}
+\metric{Cold-start p95}{12.64 s}{Coral}
+\vspace{0.25em}
+\metric{Rerank overhead p95}{0.45 ms}{Teal}
+\end{columns}
+\vspace{0.3em}
+\small
+These timings come from a \textbf{synthetic-data storefront}, not the H\&M model service, and we measured only 20 confirmed cold starts.
+\source{Hosted production-latency artifact; concurrency one.}
+\end{frame}
+
+\begin{frame}{Production Architecture}
+\framesubtitle{The public app is a synthetic-data demo; H\&M data and models stay in the academic environment.}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=0.38cm,
+  arch/.style={rounded corners=4pt,draw=Teal,thick,fill=Mist,minimum height=1.15cm,text width=2.1cm,align=center,font=\small},
+  store/.style={rounded corners=4pt,draw=Gold,thick,fill=Gold!10,minimum height=0.8cm,text width=2.1cm,align=center,font=\small},
+  arrow/.style={-{Stealth[length=2.8mm]},thick,draw=Slate}
+]
+\node[arch] (next) {\textbf{Next.js UI}\\synthetic storefront};
+\node[arch,right=of next] (worker) {\textbf{Cloudflare Worker}\\API + secrets};
+\node[arch,right=of worker] (modal) {\textbf{Modal}\\FastAPI on CPU};
+\node[arch,right=of modal] (model) {\textbf{PyTorch + FAISS}\\towers + retrieval\\reranker};
+\node[store,below=0.42cm of worker] (d1) {\textbf{Cloudflare D1}\\synthetic catalog + profiles};
+\draw[arrow] (next)--node[above,font=\scriptsize,text=Slate]{HTTPS}(worker);
+\draw[arrow] (worker)--(modal);
+\draw[arrow] (modal)--(model);
+\draw[arrow] (worker)--(d1);
+\end{tikzpicture}
+\end{center}
+\small\callout{Operational boundary}{The Worker protects inference credentials and routes D1/Modal requests. Public data and models are synthetic; H\&M artifacts stay in the academic environment.}
+\source{Repository Worker, D1, and FastAPI implementation; synthetic-v2 deployment.}
+\end{frame}
+
+\begin{frame}{Live Product Demo}
+\framesubtitle{Explore the synthetic storefront and compare recommendation routes in the Recommendation Lab.}
+\begin{columns}[T,onlytextwidth]
+\column{.36\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{assets/live-storefront.png}\\[-0.1em]
+{\small\bfseries Shop the synthetic collection}
+\column{.36\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{assets/recommendation-lab.png}\\[-0.1em]
+{\small\bfseries Recommendation Lab}
+\column{.25\textwidth}
+\centering
+\includegraphics[width=0.78\linewidth]{assets/recommendation-lab-qr.png}\\[0.3em]
+{\small\bfseries Scan to open the live demo}\\[0.5em]
+\tiny
+\href{https://elan-fashion.alasgarovtimur.workers.dev}{\texttt{https://elan-fashion.alasgarovtimur.\\workers.dev}}\\[0.3em]
+\href{https://elan-fashion.alasgarovtimur.workers.dev/lab}{\texttt{/lab}}
+\end{columns}
+\source{Live site screenshots captured Dec. 18, 2026; QR code opens the Recommendation Lab.}
+\end{frame}
+
+\begin{frame}{What we'd keep, and what we'd change}
+\framesubtitle{Complexity should stay only when the evidence earns it.}
+\small
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\callout{Keep}{\textbf{Two-tower retrieval:} it beat popularity on held-out top-12 quality.}
+\vspace{0.2em}
+\callout{Use the simple fallback}{\textbf{Trending for guests:} it beat both the learned preferences and category matching in this test.}
+\vspace{0.2em}
+\callout{Keep the search optimization}{\textbf{HNSW:} near-exact neighbors at a lower measured p95.}
+\column{.48\textwidth}
+\callout{Re-test before shipping}{\textbf{Reranker:} require a validation gain before adding ranking complexity.}
+\vspace{0.2em}
+\callout{Fix the experiment}{Train the preference encoder on the same sparse onboarding fields it sees at serving time, then ablate the popularity correction.}
+\vspace{0.2em}
+\callout{Measure the real bottleneck}{Cut service startup and request-path overhead before tuning sub-millisecond stages.}
+\end{columns}
+\vspace{0.1em}
+\begin{center}
+{\large\bfseries A good recommender isn't the most complicated one.}
+\end{center}
+\end{frame}
+
+\begin{frame}{Evidence and scope}
+\small
+\begin{itemize}
+  \item H\&M Group, \emph{H\&M Personalized Fashion Recommendations}, Kaggle competition, 2022.
+  \item X. Yi et al., ``Sampling-bias-corrected neural modeling for large corpus item recommendations,'' RecSys, 2019.
+  \item J. Johnson, M. Douze, and H. J\'egou, ``Billion-scale similarity search with GPUs,'' 2017.
+  \item Y. A. Malkov and D. A. Yashunin, ``Efficient and robust approximate nearest neighbor search using HNSW,'' \emph{IEEE TPAMI}, 2020.
+  \item Team 12 evaluation artifacts: retrieval, reranker, withheld-item, cold-start, HNSW, and hosted-latency results in \texttt{report/}.
+\end{itemize}
+\vspace{0.5em}
+\callout{One last distinction}{Offline H\&M experiments measure historical purchase prediction, while the deployed storefront runs on synthetic data. Neither result should be mistaken for the other.}
+\end{frame}
+
+\end{document}
